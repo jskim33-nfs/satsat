@@ -49,4 +49,5 @@
 - 경로 포함 검사를 문자열 접두사로 하지 말 것: `E:\SATSAT`은 `E:\satsat-samples`의 접두사(대소문자 무시). 구분자까지 붙여 비교하거나 `Path.parents` 사용
 - 한글 자동화 모듈 이름은 `FilePathCheckerModuleExample` (레지스트리 값 이름과 같아야 함). 다르면 승인 창이 떠서 자동 변환이 멈춤
 - PowerPoint `ExportAsFixedFormat`은 pywin32 late binding에서 TypeError → `SaveAs(path, 32)` 사용 (숨긴 슬라이드는 메모리에서 해제 후 저장)
+- LibreOffice는 H2Orestart(+Java) 없이 .hwp를 열면 오류 없이 바이너리를 텍스트로 찍은 수천 쪽 PDF를 만든다 → 변환 결과는 반드시 쪽수 상식 검사
 - PowerShell 5.1 스크립트(.ps1)에 한글이 있으면 UTF-8 **BOM**으로 저장해야 깨지지 않음 

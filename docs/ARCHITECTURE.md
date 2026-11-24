@@ -24,7 +24,7 @@
  ingest ─ 탐색·해시·변경 감지·작업 큐(재개 가능)
         │
         ▼
- convert ─ 형식별 → PDF (LibreOffice / 한글 자동화) → 페이지 이미지 (pypdfium2)
+ convert ─ 형식별 → PDF (한글·PowerPoint 자동화 / 대체: LibreOffice) → 페이지 이미지 (pypdfium2)
         │
         ▼
  extract ─ 텍스트·제목 계층·표·캡션·발표자 노트·이미지 / OCR / 사진 참조 파싱
@@ -55,7 +55,7 @@
 | 언어 | Python 3.11+ | [확정] |
 | 웹 백엔드 | FastAPI | [권장] |
 | 웹 프론트 | 초기엔 단순한 HTML/JS(또는 경량 프레임워크), 복잡해지면 React | [권장] |
-| 문서 → PDF | LibreOffice headless (+ H2Orestart 확장으로 HWP) / 한컴오피스 설치 시 한글 자동화 | [검증] Q1 |
+| 문서 → PDF | HWP: 한글 자동화 / PPT: PowerPoint 자동화 (기본) · LibreOffice headless + H2Orestart(대체) | [확정] D-12 |
 | PDF 렌더링·텍스트 | pypdfium2 (D-11, PyMuPDF는 AGPL이라 제외) | [확정] |
 | 구조 추출 | Docling, python-pptx, HWPX XML 파서, openpyxl/xlrd | [권장] |
 | OCR | 한국어 지원 OCR (후보 비교) | [검증] |

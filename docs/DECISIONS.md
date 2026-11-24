@@ -59,11 +59,19 @@
 - 함께 승인: pywin32(PSF) — 한글·PowerPoint COM 자동화.
 - 상태: 확정 (사용자 승인 2026-11-24)
 
+**D-12 | 2026-11-24 | Q1 결정: HWP는 한글 자동화, PPT는 PowerPoint 자동화가 기본 변환 경로**
+- 근거: `docs/experiments/Q1_렌더링비교.md` — 구형 hwp 15건 쪽수 일치 한컴 15/15 vs LibreOffice+H2Orestart 0/15(+27% 쪽), ppt는 PowerPoint·LibreOffice 모두 15/15.
+- 이유: 근거를 원본 쪽 번호로 제시하므로 쪽수 보존이 최우선. 원본 렌더러가 가장 정확.
+- 대체 경로: LibreOffice(+H2Orestart+JRE) — 한컴/Office가 없거나 실패할 때만. 이 경로로 만든 HWP 결과는 `quality_flags`에 "쪽수 불일치 가능" 표시.
+- 조건: 한글 보안 승인 모듈 등록 필요(TASKS 메모). 한글 자동화 상업 이용 라이선스는 기관 배포 시 확인.
+- 대체: D-04의 "LibreOffice 중심" 가정을 대체(단일 렌더링 경로 원칙 — 모든 문서는 PDF를 거친다 — 는 유지).
+- 상태: 확정 (글꼴 깨짐 육안 점검 대기)
+
 ## 미결정
 
 | Q | 내용 | 후보 |
 |---|---|---|
-| Q1 | 구형 HWP 변환 | 한글 자동화(한컴 설치 시) / LibreOffice + H2Orestart |
+| Q1 | ~~구형 HWP 변환~~ | **결정됨 → D-12** |
 | Q2 | 로컬 LLM·VLM | Qwen 계열 / Gemma 계열 |
 | Q3 | 시각 검색 채택 | ColPali / ColQwen / 미채택 |
 | Q4 | 웹 공개 보안 정책 | 출품 전 검토 |
