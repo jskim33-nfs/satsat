@@ -68,16 +68,35 @@ terms:
     en: [butane canister, portable butane can]
     abbr: []
     category: 가스
-    note: 상부경판 홈 형태로 폭발방지장치 종류 구분 (RVR·CRV 등) — 정식 명칭·약어 풀이 확인 필요
-    related: [폭발방지장치, 상부경판]
+    note: 상부경판 홈 형태로 파열방지 안전장치 종류 구분 (RVR·CRV)
+    related: [파열방지 안전장치, 상부경판, RVR, CRV]
 
-  - canonical: 폭발방지장치
-    synonyms: [파열방지장치]
-    en: [explosion prevention device]
-    abbr: [RVR, CRV]
+  - canonical: 파열방지 안전장치
+    synonyms: [폭발방지장치, 파열방지장치, 파열장치]
+    en: [rupture prevention device, pressure release device]
+    abbr: []
     category: 가스
-    note: 부탄캔 과압 시 가스를 방출해 파열을 막는 구조. 동의어·약어 귀속 검토 필요
-    related: [부탄캔, 상부경판]
+    note: 부탄캔 과압 시 가스를 방출해 용기 파열을 막는 장치. 현장에선 "폭발방지장치"로도 부르나 파열방지가 정확. 명칭은 아직 표준화되지 않음
+    reviewed: true
+    related: [부탄캔, 상부경판, RVR, CRV]
+
+  - canonical: RVR
+    synonyms: []
+    en: [countersink release vent]
+    abbr: [RVR]
+    category: 가스
+    note: 부탄캔 파열방지 안전장치의 한 형태 (상부경판 홈 형태로 구분)
+    reviewed: true
+    related: [파열방지 안전장치, CRV, 상부경판]
+
+  - canonical: CRV
+    synonyms: []
+    en: [rim bent release]
+    abbr: [CRV]
+    category: 가스
+    note: 부탄캔 파열방지 안전장치의 한 형태 (상부경판 홈 형태로 구분)
+    reviewed: true
+    related: [파열방지 안전장치, RVR, 상부경판]
 
   - canonical: 상부경판
     synonyms: [상부 경판, 윗판]
@@ -85,7 +104,7 @@ terms:
     abbr: []
     category: 가스
     note: 용기 윗부분 마감판. "부탄캔 윗부분에 파인 홈" 같은 비전문 질의와 연결 필요
-    related: [부탄캔, 폭발방지장치]
+    related: [부탄캔, 파열방지 안전장치]
 
   - canonical: 플래시오버
     synonyms: [전실화재, 순발연소]

@@ -40,7 +40,7 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
 - [ ] 공공데이터포털 리콜 API 활용신청 (국표원 리콜, 행안부 회수·판매중지) → Q6
 - [x] 용어 사전 초안 50개 (`domains/fire-investigation/glossary/`) (2026-11-24)
   - 74개 / 5파일(전기 17·배터리 15·가스폭발 14·조사일반 21·제품 7), 작성 규칙 `glossary/README.md`
-  - 전부 `status: draft` — 전문가 검토 필요 (특히 RVR·CRV 풀이, 딤채 제조사 표기, 폭발방지장치 동의어)
+  - `status: draft` — RVR·CRV·파열방지 안전장치·딤채·개인형 이동장치는 사용자 검토 반영(`reviewed: true`), 나머지 검토 대기
 
 ## Week 1 — 텍스트 기반 검색 완성
 
