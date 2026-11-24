@@ -1,0 +1,74 @@
+# TASKS: 개발 계획과 진행 상태
+
+> 이 파일만 진행 상태를 기록한다. PRD는 요구사항이 바뀔 때만 수정한다.
+> 규칙: 한 번에 한 작업 · 끝나면 체크하고 날짜·메모 · 막히면 `막힘:` 표시 후 사유
+
+---
+
+## Phase 0 — 준비 (착수 1~2일)
+
+- [x] PC 환경 확인: OS, Python, CUDA/드라이버, 한컴오피스 설치 여부, LibreOffice 설치 (2026-11-24)
+  - OS: Windows 11 Pro for Workstations 10.0.26300 (64비트) → Q7 Windows 확정
+  - Python 3.11.9 (기본 `python`), 3.14도 설치돼 있으나 사용 안 함
+  - GPU: RTX 5090 32GB, 드라이버 610.88, CUDA 13.x (nvcc 13.2)
+  - 한컴오피스 2020 (Hwp.exe 11.0.0.2129), `HWPFrame.HwpObject` COM 등록됨 → Q1 한글 자동화 후보 사용 가능
+  - LibreOffice **미설치** (Q1 비교·PPT/엑셀 변환에 필요 — 설치 필요)
+  - MS PowerPoint(Office16) 설치됨 — PPT 변환 대안 후보
+  - Ollama 0.40.16 설치, 모델: gemma4:31b, gemma3:4b
+  - WSL2(docker-desktop) 동작 중 · git 2.53 · Tesseract 미설치
+  - 디스크 여유: E: 1.8TB, C: 1.2TB · E: BitLocker 상태는 관리자 권한 필요로 미확인
+- [x] 저장소 골격 생성 (`ARCHITECTURE.md` 9절 구조), `.gitignore`, `.env.example`, 테스트 실행 확인 (2026-11-24)
+  - `.venv`(Python 3.11) + `pip install -e ".[dev]"`, 런타임 의존성 0개 · 개발 의존성 pytest·ruff
+  - `config.py`: 외부 모델 기본 비활성, 데이터 폴더가 저장소·원본 폴더와 겹치면 거부
+  - `.gitignore`: 비밀값·색인·로그·평가셋 원문·문서/이미지 파일 차단 (자동 테스트로 확인)
+  - pytest 35 passed, ruff 통과
+- [ ] 샘플 자료 선정: 형식별 10건 이상 (구형 hwp·ppt 포함), 별도 샘플 폴더
+- [ ] **구형 HWP·PPT 렌더링 품질 테스트** → Q1 결정, `DECISIONS.md` 기록
+- [ ] **평가셋 30문항 작성** (`EVALUATION.md` 1절 비율)
+- [ ] 기존 TF-IDF 검색기로 평가셋 기준선 측정
+- [ ] 공공데이터포털 리콜 API 활용신청 (국표원 리콜, 행안부 회수·판매중지) → Q6
+- [ ] 용어 사전 초안 50개 (`domains/fire-investigation/glossary/`)
+
+## Week 1 — 텍스트 기반 검색 완성
+
+- [ ] 암호화 저장 계층 (`store/`, `security/`) — 이후 모든 모듈이 이것만 사용
+- [ ] 도메인 팩 로더 + `_template` 팩 + `fire-investigation` 팩 골격
+- [ ] ingest: 폴더 탐색, 해시, 변경 감지, 재개 가능한 작업 큐
+- [ ] convert: 형식별 → PDF → 페이지 이미지, 품질 검사, 실패 목록
+- [ ] extract: HWPX·PPTX(노트 포함)·PDF 텍스트·제목 경로, OCR + 신뢰도
+- [ ] extract: 엑셀 시트·표 영역 분할 [P1]
+- [ ] index: Kiwi + BM25
+- [ ] 모델 어댑터: Embedder / ChatModel (local 구현, openai·anthropic 비활성 스텁)
+- [ ] index: 텍스트 임베딩 (모델 후보 2~3개 비교)
+- [ ] search: SearchProvider(local), 용어 사전 확장, RRF
+- [ ] `eval/run_eval.py` 작성, 실험표 기록
+- [ ] 외부 소스 인터페이스 + `fire-investigation` 팩의 리콜 API 동기화·로컬 매칭
+- [ ] web: 최소 검색 화면 + 원본 페이지 보기 (로그인 포함)
+
+**Week 1 완료 조건:** PRD 완료 기준 1·3·4·7·8·10 통과, 평가셋에서 기준선보다 Recall@5 상승
+
+## Week 2 — 멀티모달·답변·공개 준비
+
+- [ ] 로컬 LLM 후보 비교 → Q2 결정
+- [ ] answer: 근거 기반 답변, 문장별 근거, 근거 검증, "확인되지 않음" 처리
+- [ ] 시각 검색(ColPali 계열) 색인 + 평가 → Q3 결정
+- [ ] 로컬 VLM으로 상위 후보 페이지 해석 [P1]
+- [ ] 사진 참조 ↔ 이미지 연결 [P1]
+- [ ] enrich: 문서 등급·태그 자동 추출, 패싯 필터 [P1]
+- [ ] 관리 화면: 진행률, 실패 목록, 리콜 동기화 상태
+- [ ] 보안 점검 항목 전부 (`SECURITY.md` 7절)
+- [ ] HTTPS·도메인·리버스 프록시 설정, 계정 발급
+- [ ] 워터마크·민감 이미지 흐림·피드백 버튼 [P1]
+
+**Week 2 완료 조건:** PRD 완료 기준 1~12 전부 통과
+
+## 이후 (P2)
+
+- [ ] 근거 영역 강조(bbox), Agent 기반 재검색, 추가 형식(DOCX 등)
+- [ ] cpu-client / server 실행 모드, 공용 DB provider
+
+## 메모·막힘
+
+(작업 중 발견한 사항을 날짜와 함께 기록)
+
+- 2026-11-24: 골격 작업 항목의 "8절 구조"를 9절로 수정함

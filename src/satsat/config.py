@@ -1,0 +1,79 @@
+"""실행 설정.
+
+환경 변수(`SATSAT_*`)에서 읽는다. 보안 기본값을 강제한다:
+- 외부 LLM 어댑터는 명시적으로 켜지 않는 한 꺼져 있다.
+- 데이터 폴더(색인·캐시·로그)는 저장소와 원본 폴더 밖에 있어야 한다.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+_TRUE = {"1", "true", "yes", "on"}
+_FALSE = {"0", "false", "no", "off", ""}
+
+
+class ConfigError(ValueError):
+    """설정 값이 잘못되었거나 보안 조건을 어길 때."""
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    return child == parent or parent in child.parents
+
+
+def _parse_bool(name: str, raw: str) -> bool:
+    value = raw.strip().lower()
+    if value in _TRUE:
+        return True
+    if value in _FALSE:
+        return False
+    raise ConfigError(f"{name} 값은 true/false 중 하나여야 합니다.")
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    source_dirs: tuple[Path, ...] = field(default_factory=tuple)
+    domain_pack: str = "_template"
+    external_models_enabled: bool = False
+
+    def __post_init__(self) -> None:
+        data_dir = self.data_dir.resolve()
+        source_dirs = tuple(p.resolve() for p in self.source_dirs)
+        object.__setattr__(self, "data_dir", data_dir)
+        object.__setattr__(self, "source_dirs", source_dirs)
+
+        if _is_within(data_dir, REPO_ROOT):
+            raise ConfigError("데이터 폴더는 저장소 밖에 있어야 합니다.")
+        for src in source_dirs:
+            if _is_within(data_dir, src) or _is_within(src, data_dir):
+                raise ConfigError("데이터 폴더와 원본 폴더는 서로 겹칠 수 없습니다.")
+        if not self.domain_pack or any(c in self.domain_pack for c in r"/\.:"):
+            raise ConfigError("도메인 팩 이름이 올바르지 않습니다.")
+
+
+def load_settings(env: Mapping[str, str] | None = None) -> Settings:
+    """환경 변수에서 설정을 읽는다."""
+    env = os.environ if env is None else env
+
+    data_dir_raw = env.get("SATSAT_DATA_DIR", "").strip()
+    if not data_dir_raw:
+        raise ConfigError("SATSAT_DATA_DIR(데이터 폴더)를 지정해야 합니다.")
+
+    sources_raw = env.get("SATSAT_SOURCE_DIRS", "")
+    source_dirs = tuple(Path(p) for p in sources_raw.split(os.pathsep) if p.strip())
+
+    return Settings(
+        data_dir=Path(data_dir_raw),
+        source_dirs=source_dirs,
+        domain_pack=env.get("SATSAT_DOMAIN_PACK", "_template").strip(),
+        external_models_enabled=_parse_bool(
+            "SATSAT_EXTERNAL_MODELS_ENABLED",
+            env.get("SATSAT_EXTERNAL_MODELS_ENABLED", "false"),
+        ),
+    )

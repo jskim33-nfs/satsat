@@ -1,0 +1,63 @@
+# ── 보안: 비밀값·키 (SECURITY.md 2절) ──
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+*.p12
+secrets/
+
+# ── 보안: 자료·색인·캐시·로그는 저장소에 넣지 않는다 ──
+data/
+index/
+cache/
+logs/
+samples/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# 평가셋 원문
+domains/*/eval/*.jsonl
+eval/results/
+
+# 문서·이미지 파일은 실수로라도 커밋되지 않게 차단 (웹 정적 리소스만 예외)
+*.hwp
+*.hwpx
+*.ppt
+*.pptx
+*.pdf
+*.xls
+*.xlsx
+*.doc
+*.docx
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.bmp
+*.tif
+*.tiff
+!src/satsat/web/static/**
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ── 편집기·OS ──
+.vscode/
+.idea/
+.claude/settings.local.json
+Thumbs.db
+desktop.ini

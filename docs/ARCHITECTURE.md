@@ -1,0 +1,216 @@
+# ARCHITECTURE: 샅샅(satsat) 시스템 구조
+
+> 무엇을 만드는지는 `PRD.md`, 보안 요구는 `SECURITY.md`를 따른다. 기술 선택의 이유와 변경 이력은 `DECISIONS.md`에 남긴다.
+> 표기: **[확정]** 합의된 원칙 · **[권장]** 기본 구현안(검증 후 확정) · **[검증]** 실험으로 결정
+
+---
+
+## 1. 설계 원칙
+
+1. **모듈 분리** — 수집·변환 / 추출 / 색인 / 저장 / 검색 / 추론 / 웹 / 보안을 독립 모듈로 두고 명시적 인터페이스로 연결한다. [확정]
+2. **모델 독립** — LLM·VLM·임베딩은 어댑터 뒤에 둔다. 답변 모델을 바꿔도 인덱스는 그대로다. 임베딩 모델을 바꾸면 해당 인덱스만 재구축한다. [확정]
+3. **근거 우선** — 모든 결과는 문서 ID + 페이지 번호로 원본까지 추적 가능해야 한다. [확정]
+4. **처음부터 암호화** — 디스크에 쓰는 모든 산출물(이미지·캐시 포함)은 암호화 저장 계층을 통한다. [확정]
+5. **분산 검색 대비** — 검색은 `SearchProvider` 인터페이스로 추상화한다. 지금은 로컬 provider 하나지만, 나중에 공용 DB provider를 추가해도 검색·UI 코드는 바뀌지 않는다. [확정]
+6. **원본 불변** — 원본 폴더는 읽기 전용으로만 접근한다. [확정]
+7. **엔진과 도메인 분리** — 엔진은 분야를 모른다. 분야 지식은 도메인 팩(`domains/<팩>/`)으로 주입한다. [확정]
+
+## 2. 전체 구성
+
+```
+[원본 폴더 (읽기 전용)]
+        │
+        ▼
+ ingest ─ 탐색·해시·변경 감지·작업 큐(재개 가능)
+        │
+        ▼
+ convert ─ 형식별 → PDF (LibreOffice / 한글 자동화) → 페이지 이미지 (PyMuPDF)
+        │
+        ▼
+ extract ─ 텍스트·제목 계층·표·캡션·발표자 노트·이미지 / OCR / 사진 참조 파싱
+        │
+        ▼
+ enrich ─ 문서 등급·태그 자동 추출 (기준은 도메인 팩), 개인정보·민감 이미지 표시
+        │
+        ▼
+ index ─ BM25(한국어 형태소) · 텍스트 벡터 · (시각 벡터)
+        │
+        ▼
+ store ─ 암호화 저장 계층 (메타 DB · 벡터 · 이미지 · 캐시)
+        ▲
+        │
+ search ─ SearchProvider(로컬) → 질의 확장(용어 사전) → 다중 검색 → RRF → (재정렬)
+        │                                    └─ 외부 소스 매칭 (팩 제공, 예: 리콜)
+        ▼
+ answer ─ 근거 묶음 → (VLM 페이지 해석) → LLM 답변(문장별 근거) → 근거 검증
+        │
+        ▼
+ web ─ FastAPI + 웹 UI · 로그인 · 감사 로그 · 워터마크
+```
+
+## 3. 기술 스택
+
+| 영역 | 선택 | 상태 |
+|---|---|---|
+| 언어 | Python 3.11+ | [확정] |
+| 웹 백엔드 | FastAPI | [권장] |
+| 웹 프론트 | 초기엔 단순한 HTML/JS(또는 경량 프레임워크), 복잡해지면 React | [권장] |
+| 문서 → PDF | LibreOffice headless (+ H2Orestart 확장으로 HWP) / 한컴오피스 설치 시 한글 자동화 | [검증] Q1 |
+| PDF 렌더링·텍스트 | PyMuPDF | [권장] |
+| 구조 추출 | Docling, python-pptx, HWPX XML 파서, openpyxl/xlrd | [권장] |
+| OCR | 한국어 지원 OCR (후보 비교) | [검증] |
+| 한국어 형태소 | Kiwi (kiwipiepy) + 필요시 n-gram 보조 | [권장] |
+| 키워드 검색 | BM25 (자체 구현 또는 라이브러리) | [권장] |
+| 텍스트 임베딩 | 한국어·다국어 임베딩 모델 (후보 비교) | [검증] |
+| 벡터 저장 | Qdrant(로컬) 또는 FAISS | [검증] |
+| 시각 검색 | ColPali / ColQwen 계열 | [검증] Q3 |
+| 메타 DB | SQLite + SQLCipher (DB 파일 전체 암호화) | [권장] |
+| 파일 암호화 | AES-256-GCM (`cryptography`), 키는 Windows DPAPI/자격 증명 관리자 | [권장] |
+| 로컬 모델 서버 | Ollama / LM Studio / vLLM(WSL2) 중 OpenAI 호환 엔드포인트 | [검증] Q2 |
+| 리버스 프록시·HTTPS | Caddy 또는 nginx | [권장] |
+
+## 4. 데이터 모델
+
+```
+Document     id, source_path, file_hash, format, title, doc_grade, issuer,
+             revision_date, is_current, tags[], status, error, indexed_at,
+             pdf_ref, page_count, duplicate_group_id, flags(drm, encrypted, pii, sensitive_image)
+Page         id, document_id, page_no, image_ref, text, ocr_confidence, is_scanned,
+             speaker_notes, quality_flags
+Chunk        id, document_id, page_no, heading_path("문서>3장>3.2"), text,
+             bbox?, chunk_type(body|table|caption|notes|sheet_row)
+Image        id, document_id, page_no, image_ref, bbox, caption, label("사진 3"),
+             image_type(현장사진|현미경|도면|그래프|표캡처|기타), sensitive
+ImageRef     chunk_id, image_id, ref_text("사진 3의 ②")
+Term         canonical, synonyms[], en[], abbr[], category, note       ← 용어 사전
+RecallRecord id, source(기관/API), product_name, brand, model_no, company,
+             reason, action, announced_at, url, synced_at, raw_json
+IndexInfo    index_type, model_name, model_version, built_at, doc_count
+AuditLog     ts, user, action(search|view|login|admin), target, ip
+```
+
+용어 사전은 사람이 편집하는 `domains/<팩>/glossary/*.yaml`이 원본이고, DB는 그 사본이다. `RecallRecord`는 `fire-investigation` 팩의 외부 소스 레코드이며, 엔진에서는 범용 `ExternalRecord`(source, fields{}, url, synced_at)로 다룬다.
+
+## 5. 처리 파이프라인
+
+1. **탐색·변경 감지** — 경로·크기·mtime으로 1차 비교, 바뀐 것만 SHA-256 계산. 해시가 같으면 재처리하지 않는다.
+2. **작업 큐** — 파일 단위 작업을 DB에 기록(pending/running/done/failed). 재시작하면 pending·running부터 이어서 한다.
+3. **변환** — 모든 형식 → PDF. 결과는 파일 해시 키로 암호화 캐시. 변환 후 검사: 페이지 수, 빈 페이지 비율, 글꼴 대체 경고 → `quality_flags`.
+4. **추출** — 텍스트는 형식별 파서 우선, 없으면 PDF 텍스트, 그래도 없으면 OCR. PPT 발표자 노트·숨긴 슬라이드 여부 포함. 엑셀은 시트·표 영역 단위.
+5. **사진 참조 파싱** — 정규식 + 캡션 위치로 "사진/그림/Fig. N"과 이미지 연결.
+6. **보강** — 로컬 LLM으로 문서 등급·태그 추출(배치, GPU 여유 시), 개인정보 패턴 탐지.
+7. **색인** — BM25, 텍스트 벡터, (시각 벡터). `IndexInfo`에 모델·버전 기록.
+
+실패한 단계는 사유를 기록하고 다음 파일로 넘어간다. 한 파일 실패가 전체를 멈추지 않는다.
+
+## 6. 검색·답변 흐름
+
+1. 질의 정규화(단위·화학식), 용어 사전으로 확장
+2. BM25 · 텍스트 벡터 · (시각 벡터) 병렬 검색, 패싯 필터 적용
+3. **RRF**로 결합 → (재정렬) → 페이지 단위로 묶어 상위 N개
+4. 병렬로 팩의 외부 소스 매칭 (fire 팩: 리콜 DB의 제품명·브랜드·모델명)
+5. 근거 묶음을 LLM에 전달, 문장마다 `[근거 n]` 표기를 요구하는 구조화 출력
+6. 근거 검증: 답변의 근거 번호가 실제 전달한 근거에 있는지 확인, 없으면 해당 문장 제거 또는 경고
+7. 근거가 기준 미만이면 "자료에서 확인되지 않음"
+
+### 공통 인터페이스 (요지)
+
+```python
+class SearchProvider(Protocol):
+    name: str  # "local", 나중에 "public"
+
+    def search(self, req: SearchRequest) -> list[SearchHit]: ...
+
+
+class SearchHit:  # 개인·공용 공통 응답
+    (
+        doc_id,
+        source_db,
+        title,
+        page_no,
+        snippet,
+        image_ids,
+        rank,
+        score,
+    )
+    access_level, origin_ref
+
+
+class ChatModel(Protocol):  # local / openai / anthropic 어댑터
+    def generate(self, messages, *, images=None, schema=None) -> ModelResult: ...
+
+
+class Embedder(Protocol):
+    model_id: str
+    version: str
+
+    def embed_texts(self, texts) -> Vectors: ...
+```
+
+외부 어댑터(openai, anthropic)는 `config.external_models.enabled = false`일 때 생성자에서 예외를 던져 실수로도 호출되지 않게 한다.
+
+## 7. 도메인 팩
+
+엔진이 분야와 무관하게 동작하도록, 분야 지식은 모두 팩으로 분리한다. 설정의 `domain_pack` 값으로 사용할 팩을 고른다.
+
+```
+domains/
+├─ _template/                 새 분야용 빈 팩 (최소 구성 예시)
+└─ fire-investigation/
+   ├─ pack.yaml               이름·버전·설명·사용할 구성요소
+   ├─ glossary/*.yaml         용어 사전 (동의어·영문·약어·단위 정규화)
+   ├─ grades.yaml             문서 등급 체계와 표시 순서
+   ├─ facets.yaml             패싯 정의 (사고유형·착화원·물질·장비…) + 자동 태깅 프롬프트
+   ├─ prompts/                분야별 답변·태깅 프롬프트 보강
+   ├─ sources/recall.py       외부 소스 커넥터 (ExternalSource 구현)
+   └─ eval/questions.jsonl    평가셋 (git 제외)
+```
+
+```python
+class ExternalSource(Protocol):  # 팩이 구현, 엔진이 호출
+    name: str
+
+    def sync(self, since: datetime | None) -> Iterable[ExternalRecord]: ...
+    def match(self, query: ParsedQuery) -> list[ExternalRecord]: ...
+```
+
+규칙: 엔진 코드(`src/satsat/`)에 분야 용어·등급·API를 넣지 않는다. `_template` 팩으로 바꿔도 색인·검색·답변이 동작해야 한다(PRD 완료 기준 8).
+
+## 8. 리콜 정보 연계 (`fire-investigation` 팩)
+
+- **방식:** 공공데이터포털 API를 주기적으로(예: 하루 1회, 관리 화면에서 수동 실행 가능) 전량/증분 동기화해 로컬 `RecallRecord`에 저장한다. 검색 시에는 로컬 DB만 조회한다 → 사용자의 질의어가 외부로 나가지 않는다.
+- **1차 소스 [P0]:**
+  - 산업통상부 국가기술표준원 「제품 안전인증 및 리콜 정보」 — 공산품·전기용품 리콜 (가전 화재 사례의 핵심)
+  - 행정안전부 「회수·판매중지정보」 (재난안전데이터 공유플랫폼)
+- **확장 소스 [P1]:** 국토교통부 「자동차 리콜정보」(차량 화재), 한국소비자원 「소비자 위해정보」
+- **매칭:** 브랜드·제품군·모델명을 정규화(공백·하이픈·대소문자)하고 용어 사전의 제품 동의어(예: 딤채 ↔ 김치냉장고 ↔ 위니아)로 확장.
+- **표시:** 내부 문서 결과와 섞지 않고 별도 패널. 출처 기관·공표일·동기화 일시·원문 링크 표시.
+- **한계 표시:** 기업 자율 무상수리·부품 교체 캠페인은 공공 리콜 DB에 없을 수 있음을 패널에 안내한다.
+- API 키는 `.env`에만 둔다.
+
+## 9. 디렉터리 구조 (권장)
+
+```
+satsat/
+├─ CLAUDE.md
+├─ docs/                 PRD, ARCHITECTURE, SECURITY, TASKS, EVALUATION, DECISIONS
+├─ src/satsat/
+│  ├─ ingest/  convert/  extract/  enrich/  index/  store/
+│  ├─ search/  answer/  models/  sources/(인터페이스)  domain/(팩 로더)  web/  security/
+│  └─ config.py
+├─ domains/              도메인 팩 (7절)
+├─ eval/                 평가 스크립트(엔진 공통)·결과
+├─ tests/
+├─ scripts/              설치·운영 스크립트
+└─ .env.example
+```
+
+색인 결과·캐시·로그는 저장소 밖 경로(설정값)에 둔다. 저장소에는 자료가 절대 들어가지 않는다.
+
+## 10. 실행 모드
+
+| 모드 | 설명 | 이번 버전 |
+|---|---|---|
+| `full-local` | 이 PC가 색인·검색·추론 전부 수행 | **사용** |
+| `cpu-client` | GPU 없는 PC: 텍스트 색인·검색만, 추론은 서버 | 인터페이스만 |
+| `server` | 중앙 추론·시각 임베딩·공용 DB | 인터페이스만 |
