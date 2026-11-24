@@ -76,6 +76,7 @@
 
 (작업 중 발견한 사항을 날짜와 함께 기록)
 
+- 2026-11-24: 한글 자동화 승인 창 제거 — 한컴 공식 보안 모듈(`FilePathCheckerModuleExample.dll`, developer.hancom.com → hancom-io/devcenter-archive)을 `%LOCALAPPDATA%\satsat\hwp-automation`에 두고 `HKCU\Software\HNC\HwpAutomation\Modules`에 사용자가 직접 등록. 코드: `RegisterModule("FilePathCheckDLL", "FilePathCheckerModuleExample")`. 새 PC 설치 시 같은 절차 필요 (설치 스크립트화 예정)
 - 2026-11-24: 디스크 암호화 드라이브가 없어 EFS 대체 — `E:\satsat-data\work`(변환용 평문 작업 폴더)에 `cipher /e` 적용, EFS 인증서는 PC 밖(USB)에 백업 완료
 - 2026-11-24: 샘플이 처음에 데이터 폴더(`E:\satsat-data`) 안에 있어 `E:\satsat-samples`로 이동 — 원본과 데이터 폴더는 겹치면 안 됨(config에서 거부)
 - 2026-11-24: 골격 작업 항목의 "8절 구조"를 9절로 수정함

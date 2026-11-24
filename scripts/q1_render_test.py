@@ -93,7 +93,8 @@ def convert_hancom(src: Path, out: Path) -> dict:
 
     hwp = win32.gencache.EnsureDispatch("HWPFrame.HwpObject")
     try:
-        hwp.RegisterModule("FilePathCheckDLL", "FilePathCheckerModule")
+        # 한컴 공식 보안 모듈 (HKCU\Software\HNC\HwpAutomation\Modules 등록 필요) → 승인 창 생략
+        registered = bool(hwp.RegisterModule("FilePathCheckDLL", "FilePathCheckerModuleExample"))
         hwp.XHwpWindows.Item(0).Visible = False
         ok = hwp.Open(str(src), "HWP", "forceopen:true;suspendpassword:true;versionwarning:false")
         if not ok:
@@ -104,7 +105,7 @@ def convert_hancom(src: Path, out: Path) -> dict:
         act.filename = str(out)
         act.Format = "PDF"
         hwp.HAction.Execute("FileSaveAsPdf", act.HSet)
-        return {"native_pages": native}
+        return {"native_pages": native, "security_module": registered}
     finally:
         try:
             hwp.Clear(1)
