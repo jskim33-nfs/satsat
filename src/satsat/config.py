@@ -41,6 +41,7 @@ class Settings:
     source_dirs: tuple[Path, ...] = field(default_factory=tuple)
     domain_pack: str = "_template"
     external_models_enabled: bool = False
+    domains_dir: Path = REPO_ROOT / "domains"
 
     def __post_init__(self) -> None:
         data_dir = self.data_dir.resolve()
@@ -76,4 +77,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             "SATSAT_EXTERNAL_MODELS_ENABLED",
             env.get("SATSAT_EXTERNAL_MODELS_ENABLED", "false"),
         ),
+        domains_dir=Path(env.get("SATSAT_DOMAINS_DIR") or REPO_ROOT / "domains"),
     )

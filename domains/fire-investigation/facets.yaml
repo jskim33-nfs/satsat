@@ -1,0 +1,17 @@
+# 패싯(필터) 정의 (PRD 4.2). 문서 등급·연도는 엔진 공통이라 여기 넣지 않는다.
+# 색인 시 로컬 LLM이 description을 보고 자동 태깅한다 [P1].
+facets:
+  - id: incident_type
+    label: 사고유형
+    multi: true
+    values: [전기, 배터리, 가스, 화학물질, 기계, 차량, 방화, 자연발화, 산불, 기타]
+    description: 문서가 다루는 화재·폭발 사고의 유형
+  - id: ignition_source
+    label: 착화원
+    multi: true
+    values: [전기적 요인, 기계적 요인, 화학적 요인, 가스 누설, 담뱃불, 불티·용접, 마찰·정전기, 자연적 요인, 미상]
+    description: 문서에서 다루는 발화원 또는 착화 원인
+  - id: material_equipment
+    label: 물질·장비
+    multi: true
+    description: 문서에 등장하는 주요 물질·제품·장비 (자유 태그, 예 - 리튬이온배터리, LPG, 부탄캔, 전기장판)

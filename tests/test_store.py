@@ -76,10 +76,10 @@ def test_blob_roundtrip_and_no_plaintext_on_disk(storage: Storage) -> None:
 def test_blob_ids_are_random_and_named_ids_hide_name(storage: Storage) -> None:
     ids = {storage.blobs.put(b"x") for _ in range(50)}
     assert len(ids) == 50
-    named = storage.blobs.put_named("pdf-cache", "원본파일해시abc", b"pdf")
-    assert named == storage.blobs.named_id("pdf-cache", "원본파일해시abc")
-    assert named != storage.blobs.named_id("thumb", "원본파일해시abc")
-    assert "abc" not in named
+    named = storage.blobs.put_named("pdf-cache", "secret-report.hwp", b"pdf")
+    assert named == storage.blobs.named_id("pdf-cache", "secret-report.hwp")
+    assert named != storage.blobs.named_id("thumb", "secret-report.hwp")
+    assert "secret" not in named  # 16진수 ID에는 s·r·t가 나올 수 없으므로 우연 일치 없음
     assert storage.blobs.get(named) == b"pdf"
 
 

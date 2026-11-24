@@ -49,7 +49,11 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 키: Windows 자격 증명 관리자 + HKDF 용도별 파생, 비밀번호 백업 `python -m satsat.security.keycli init|backup|restore`
   - 테스트 22개: 평문 미검출(UTF-8/16/CP949), 변조·바꿔치기·키 불일치 감지, 경로 조작 ID 거부, 작업 폴더 삭제
   - 남음: 대용량 파일 스트리밍 암호화(현재 메모리 일괄), 사용자 PC에서 `keycli init` + `backup` 1회
-- [ ] 도메인 팩 로더 + `_template` 팩 + `fire-investigation` 팩 골격
+- [x] 도메인 팩 로더 + `_template` 팩 + `fire-investigation` 팩 골격 (2026-11-24)
+  - `satsat.domain.load_pack/load_configured_pack` → `DomainPack`(용어 사전·등급·패싯·프롬프트·소스 목록·평가셋 경로), 오류는 파일·항목 단위 `PackError`
+  - `_template`: 용어 0·범용 등급 3·패싯 없음 / `fire-investigation`: PRD 등급 7단계, 패싯(사고유형·착화원·물질·장비)
+  - PRD 완료 기준 8 자동 테스트: 화재 팩 용어가 엔진 코드에 있으면 실패 (일반어 허용 목록: 어댑터)
+  - 의존성(승인): PyYAML
 - [ ] ingest: 폴더 탐색, 해시, 변경 감지, 재개 가능한 작업 큐
 - [ ] convert: 형식별 → PDF → 페이지 이미지, 품질 검사, 실패 목록
 - [ ] extract: HWPX·PPTX(노트 포함)·PDF 텍스트·제목 경로, OCR + 신뢰도

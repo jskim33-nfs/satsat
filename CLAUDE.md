@@ -51,4 +51,5 @@
 - PowerPoint `ExportAsFixedFormat`은 pywin32 late binding에서 TypeError → `SaveAs(path, 32)` 사용 (숨긴 슬라이드는 메모리에서 해제 후 저장)
 - LibreOffice는 H2Orestart(+Java) 없이 .hwp를 열면 오류 없이 바이너리를 텍스트로 찍은 수천 쪽 PDF를 만든다 → 변환 결과는 반드시 쪽수 상식 검사
 - 확장자가 `.hwpx`여도 실제로는 바이너리 HWP일 수 있다 → 형식 판별은 파일 시그니처(PK=HWPX, D0CF11E0=HWP)로
+- 무작위 16진수 ID에 대한 "부분 문자열 없음" 테스트는 a~f 글자로 하면 우연히 실패한다 (g~z 글자 사용)
 - PowerShell 5.1 스크립트(.ps1)에 한글이 있으면 UTF-8 **BOM**으로 저장해야 깨지지 않음 

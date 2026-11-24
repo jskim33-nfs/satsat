@@ -1,0 +1,7 @@
+name: fire-investigation
+version: 0.1.0
+title: 화재·폭발·재난 조사
+description: 화재·폭발·재난 조사 및 감정 업무 자료 (SOP·감정서·교육자료·표준·법령)
+# 외부 소스 커넥터 (sources/<이름>.py) — 리콜 커넥터 작성 후 추가
+sources: []
+eval: eval/questions.jsonl

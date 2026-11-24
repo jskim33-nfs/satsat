@@ -1,0 +1,18 @@
+# 문서 등급 (PRD 5절): 위에 있을수록 근거 신뢰도가 높다
+grades:
+  - id: law
+    label: 법령
+  - id: standard
+    label: 표준
+    description: KS·NFPA·ISO 등
+  - id: agency_sop
+    label: 기관 SOP
+  - id: case_report
+    label: 감정서·사례
+  - id: training
+    label: 교육자료
+  - id: conference
+    label: 학회·발표
+  - id: other
+    label: 기타·개인 메모
+default: other

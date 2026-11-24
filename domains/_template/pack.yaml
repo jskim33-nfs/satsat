@@ -1,0 +1,7 @@
+# 새 분야용 최소 팩. 이 폴더를 복사해 이름만 바꾸면 엔진 수정 없이 동작한다 (PRD 완료 기준 8).
+name: _template
+version: 0.1.0
+title: 빈 템플릿 팩
+description: 용어 사전·패싯·외부 소스 없이 엔진 기본 기능만 쓰는 예시
+sources: []
+eval: eval/questions.jsonl
