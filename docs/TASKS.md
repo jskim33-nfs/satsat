@@ -30,10 +30,13 @@
     - xls가 10건 미만 — 추출 시험에 부족하면 스크립트 확장
 - [x] **구형 HWP·PPT 렌더링 품질 테스트** → Q1 결정, `DECISIONS.md` 기록 (2026-11-24, D-12)
   - hwp: 한컴 15/15 쪽수 일치 · LibreOffice+H2Orestart 0/15(+27%) · ppt: PowerPoint·LibreOffice 15/15
-  - 요약: `docs/experiments/Q1_렌더링비교.md` · 썸네일 보고서: `E:\satsat-data\work\q1eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
+  - 요약: `docs/experiments/Q1_렌더링비교.md` · 썸네일 보고서: `E:\satsat-data\work\q1
+eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 남음: 글꼴 깨짐 육안 점검(사용자)
 - [ ] **평가셋 30문항 작성** (`EVALUATION.md` 1절 비율) — 사용자 작성 중. 양식: `domains/fire-investigation/eval/평가셋_작성양식.xlsx` (`scripts/make_eval_template.ps1`, git 제외) → 받으면 questions.jsonl 변환
-- [ ] 기존 TF-IDF 검색기로 평가셋 기준선 측정 — 기존 코드 위치: `E:\안전과 SOP\SOP 검색 프로그램\`(초기판), `E:\안전과 SOP\SOP_ai\SOP-VSCode-handoff\`(BM25·Ollama 포함 후기판). 어느 쪽이 기준선인지 확인 필요
+- [ ] 기존 검색기로 평가셋 기준선 측정 (평가셋 대기)
+  - [x] 코드 분석 (2026-11-24): TF-IDF 아님 → 후기판 기본 검색(n-gram AND 필터 + Kiwi BM25S)을 기준선으로. `docs/experiments/기존검색기_분석.md`
+  - 위치: `E:\안전과 SOP\SOP_ai\SOP-VSCode-handoff\`(후기판), `E:\안전과 SOP\SOP 검색 프로그램\`(초기판)
 - [ ] 공공데이터포털 리콜 API 활용신청 (국표원 리콜, 행안부 회수·판매중지) → Q6
 - [ ] 용어 사전 초안 50개 (`domains/fire-investigation/glossary/`)
 
