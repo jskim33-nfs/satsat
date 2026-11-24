@@ -38,7 +38,9 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - [x] 코드 분석 (2026-11-24): TF-IDF 아님 → 후기판 기본 검색(n-gram AND 필터 + Kiwi BM25S)을 기준선으로. `docs/experiments/기존검색기_분석.md`
   - 위치: `E:\안전과 SOP\SOP_ai\SOP-VSCode-handoff\`(후기판), `E:\안전과 SOP\SOP 검색 프로그램\`(초기판)
 - [ ] 공공데이터포털 리콜 API 활용신청 (국표원 리콜, 행안부 회수·판매중지) → Q6
-- [ ] 용어 사전 초안 50개 (`domains/fire-investigation/glossary/`)
+- [x] 용어 사전 초안 50개 (`domains/fire-investigation/glossary/`) (2026-11-24)
+  - 74개 / 5파일(전기 17·배터리 15·가스폭발 14·조사일반 21·제품 7), 작성 규칙 `glossary/README.md`
+  - 전부 `status: draft` — 전문가 검토 필요 (특히 RVR·CRV 풀이, 딤채 제조사 표기, 폭발방지장치 동의어)
 
 ## Week 1 — 텍스트 기반 검색 완성
 

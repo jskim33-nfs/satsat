@@ -1,0 +1,141 @@
+# 용어 사전 — 화재조사 일반·위험물
+# 상태: 초안 (2026-11-24 작성, 전문가 검토 필요)
+status: draft
+terms:
+  - canonical: 발화지점
+    synonyms: [발화부, 발화부위, 발화개소, 최초 발화지점]
+    en: [point of origin, area of origin]
+    abbr: []
+    category: 화재조사
+    note: "'발화점'은 발화 온도(autoignition temperature) 뜻도 있어 동의어에서 제외 — 문맥으로 구분"
+    related: [발화원, 연소 패턴]
+
+  - canonical: 발화원
+    synonyms: [착화원, 점화원]
+    en: [ignition source, heat source of ignition]
+    abbr: []
+    category: 화재조사
+    related: [발화지점, 착화물]
+
+  - canonical: 착화물
+    synonyms: [최초 착화물, 최초착화물]
+    en: [first fuel ignited, first material ignited]
+    abbr: []
+    category: 화재조사
+
+  - canonical: 발화온도
+    synonyms: [자연발화온도, 착화온도, 발화점]
+    en: [autoignition temperature, ignition temperature]
+    abbr: [AIT]
+    category: 물성
+    note: "'발화점'은 발화지점 뜻으로도 쓰임 — 검색 시 두 항목 모두 후보"
+
+  - canonical: 인화점
+    synonyms: [인화온도]
+    en: [flash point]
+    abbr: []
+    category: 물성
+
+  - canonical: 연소확대
+    synonyms: [화재확산, 연소확산, 연소 확대 경로]
+    en: [fire spread, fire propagation]
+    abbr: []
+    category: 화재조사
+
+  - canonical: 연소 패턴
+    synonyms: [화재 패턴, 연소흔, 소훼 패턴]
+    en: [fire pattern, burn pattern]
+    abbr: []
+    category: 화재조사
+    related: [V패턴, 탄화심도]
+
+  - canonical: V패턴
+    synonyms: [브이패턴, V자 패턴, V형 연소흔]
+    en: [V-pattern]
+    abbr: []
+    category: 화재조사
+    related: [연소 패턴]
+
+  - canonical: 탄화심도
+    synonyms: [탄화 깊이, 탄화도]
+    en: [depth of char, char depth]
+    abbr: []
+    category: 화재조사
+    related: [연소 패턴]
+
+  - canonical: 소훼
+    synonyms: [소손, 연소손상]
+    en: [fire damage, burn damage]
+    abbr: []
+    category: 화재조사
+
+  - canonical: 훈소
+    synonyms: [무염연소, 훈소화재]
+    en: [smoldering, smouldering combustion]
+    abbr: []
+    category: 화재현상
+
+  - canonical: 자연발화
+    synonyms: [자연 발화, 자연착화]
+    en: [spontaneous combustion, spontaneous ignition, self-heating]
+    abbr: []
+    category: 화재현상
+
+  - canonical: 재현실험
+    synonyms: [재연실험, 재현시험, 재연시험]
+    en: [reconstruction test, fire reconstruction]
+    abbr: []
+    category: 화재조사
+
+  - canonical: 열화상 측정
+    synonyms: [열화상, 적외선 열화상, 열화상 카메라]
+    en: [thermography, infrared thermal imaging]
+    abbr: [IR]
+    category: 분석장비
+
+  - canonical: 주사전자현미경
+    synonyms: [전자현미경 분석]
+    en: [scanning electron microscope]
+    abbr: [SEM]
+    category: 분석장비
+    related: [에너지분산형 분광분석, 금속조직 분석]
+
+  - canonical: 에너지분산형 분광분석
+    synonyms: [에너지분산 X선 분광, 성분분석]
+    en: [energy dispersive X-ray spectroscopy]
+    abbr: [EDS, EDX]
+    category: 분석장비
+    related: [주사전자현미경]
+
+  - canonical: 촉진제
+    synonyms: [연소촉진제, 인화성 촉진제]
+    en: [accelerant, ignitable liquid]
+    abbr: []
+    category: 화재조사
+    note: 방화 의심 화재 감식 대상
+    related: [가스크로마토그래피]
+
+  - canonical: 가스크로마토그래피
+    synonyms: [가스 크로마토그래피, 기체 크로마토그래피]
+    en: [gas chromatography, gas chromatography-mass spectrometry]
+    abbr: [GC, GC-MS]
+    category: 분석장비
+
+  - canonical: 물질안전보건자료
+    synonyms: [물질안전자료]
+    en: [safety data sheet, material safety data sheet]
+    abbr: [MSDS, SDS]
+    category: 위험물
+
+  - canonical: 인화성 액체
+    synonyms: [제4류 위험물, 인화성액체]
+    en: [flammable liquid]
+    abbr: []
+    category: 위험물
+    note: 위험물안전관리법상 제4류 (특수인화물·석유류·알코올류 등)
+
+  - canonical: 방폭
+    synonyms: [방폭구조, 방폭형, 방폭설비]
+    en: [explosion-proof, explosion protection]
+    abbr: [Ex]
+    category: 위험물

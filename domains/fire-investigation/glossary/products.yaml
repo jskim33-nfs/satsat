@@ -1,0 +1,53 @@
+# 용어 사전 — 제품·브랜드 (리콜 매칭용)
+# 상태: 초안 (2026-11-24 작성, 전문가 검토 필요)
+# 제품 동의어는 리콜 DB 매칭(ARCHITECTURE 8절)과 문서 검색 양쪽에 쓰인다.
+status: draft
+terms:
+  - canonical: 김치냉장고
+    synonyms: [김치 냉장고]
+    en: [kimchi refrigerator]
+    abbr: []
+    category: 제품
+    related: [딤채]
+
+  - canonical: 딤채
+    synonyms: [위니아딤채]
+    en: [Dimchae]
+    abbr: []
+    category: 브랜드
+    note: 김치냉장고 브랜드. 제조사 위니아(구 위니아만도·대유위니아) — 사명 변경 이력 확인 필요
+    related: [김치냉장고, 위니아]
+
+  - canonical: 위니아
+    synonyms: [위니아만도, 대유위니아]
+    en: [Winia]
+    abbr: []
+    category: 제조사
+    note: 사명 변경 이력이 있어 리콜 레코드의 업체명 표기가 다를 수 있음
+    related: [딤채]
+
+  - canonical: 전기장판
+    synonyms: [전기요, 전기매트, 온열매트, 탄소매트]
+    en: [electric blanket, heating pad]
+    abbr: []
+    category: 제품
+
+  - canonical: 전기히터
+    synonyms: [전기난로, 전기스토브]
+    en: [electric heater, space heater]
+    abbr: []
+    category: 제품
+    related: [온풍기]
+
+  - canonical: 멀티탭
+    synonyms: [멀티콘센트, 다구 콘센트, 연장선]
+    en: [power strip, multi-tap]
+    abbr: []
+    category: 제품
+    related: [트래킹, 과부하]
+
+  - canonical: 어댑터
+    synonyms: [아답터, 어뎁터, 어답터, 충전 어댑터]
+    en: [adapter, adaptor, AC adapter]
+    abbr: []
+    category: 제품

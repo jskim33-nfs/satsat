@@ -1,0 +1,101 @@
+# 용어 사전 — 가스·폭발
+# 상태: 초안 (2026-11-24 작성, 전문가 검토 필요)
+status: draft
+terms:
+  - canonical: 액화석유가스
+    synonyms: [엘피지, 프로판가스]
+    en: [liquefied petroleum gas]
+    abbr: [LPG]
+    category: 가스
+    note: 주성분 프로판·부탄. 공기보다 무거워 낮은 곳에 체류
+    related: [프로판, 부탄]
+
+  - canonical: 도시가스
+    synonyms: [액화천연가스, 천연가스]
+    en: [city gas, natural gas, liquefied natural gas]
+    abbr: [LNG]
+    category: 가스
+    note: 주성분 메탄. 공기보다 가벼움
+    related: [메탄]
+
+  - canonical: 가스누설
+    synonyms: [가스누출, 가스 샘]
+    en: [gas leak, gas leakage]
+    abbr: []
+    category: 가스
+    related: [가스누설경보기, 착화]
+
+  - canonical: 폭발범위
+    synonyms: [연소범위, 폭발한계, 가연범위]
+    en: [flammability limits, explosive limits, flammable range]
+    abbr: []
+    category: 폭발
+    related: [폭발하한계, 폭발상한계]
+
+  - canonical: 폭발하한계
+    synonyms: [연소하한계, 폭발하한, 연소하한]
+    en: [lower explosive limit, lower flammability limit]
+    abbr: [LEL, LFL]
+    category: 폭발
+
+  - canonical: 폭발상한계
+    synonyms: [연소상한계, 폭발상한, 연소상한]
+    en: [upper explosive limit, upper flammability limit]
+    abbr: [UEL, UFL]
+    category: 폭발
+
+  - canonical: 비등액체팽창증기폭발
+    synonyms: [블레비]
+    en: [boiling liquid expanding vapor explosion]
+    abbr: [BLEVE]
+    category: 폭발
+    note: 액화가스 용기가 가열·파열되며 급격히 기화하는 폭발
+
+  - canonical: 증기운 폭발
+    synonyms: [증기운폭발, 개방계 증기운 폭발]
+    en: [vapor cloud explosion, unconfined vapor cloud explosion]
+    abbr: [VCE, UVCE]
+    category: 폭발
+
+  - canonical: 분진폭발
+    synonyms: [분진 폭발, 분체 폭발]
+    en: [dust explosion]
+    abbr: []
+    category: 폭발
+
+  - canonical: 부탄캔
+    synonyms: [부탄가스 용기, 휴대용 부탄가스, 부탄가스캔, 휴대용 접합용기]
+    en: [butane canister, portable butane can]
+    abbr: []
+    category: 가스
+    note: 상부경판 홈 형태로 폭발방지장치 종류 구분 (RVR·CRV 등) — 정식 명칭·약어 풀이 확인 필요
+    related: [폭발방지장치, 상부경판]
+
+  - canonical: 폭발방지장치
+    synonyms: [파열방지장치]
+    en: [explosion prevention device]
+    abbr: [RVR, CRV]
+    category: 가스
+    note: 부탄캔 과압 시 가스를 방출해 파열을 막는 구조. 동의어·약어 귀속 검토 필요
+    related: [부탄캔, 상부경판]
+
+  - canonical: 상부경판
+    synonyms: [상부 경판, 윗판]
+    en: [top end, dome]
+    abbr: []
+    category: 가스
+    note: 용기 윗부분 마감판. "부탄캔 윗부분에 파인 홈" 같은 비전문 질의와 연결 필요
+    related: [부탄캔, 폭발방지장치]
+
+  - canonical: 플래시오버
+    synonyms: [전실화재, 순발연소]
+    en: [flashover]
+    abbr: []
+    category: 화재현상
+
+  - canonical: 백드래프트
+    synonyms: [역화폭발]
+    en: [backdraft]
+    abbr: []
+    category: 화재현상
+    note: 산소 부족 공간에 공기가 유입되며 급격히 연소하는 현상

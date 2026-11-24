@@ -1,0 +1,132 @@
+# 용어 사전 — 전기 화재
+# 상태: 초안 (2026-11-24 작성, 전문가 검토 필요)
+status: draft
+terms:
+  - canonical: 단락
+    synonyms: [합선, 쇼트, 단락사고]
+    en: [short circuit]
+    abbr: []
+    category: 전기
+    note: 서로 다른 극(선간)이 저항 없이 접촉해 대전류가 흐르는 현상
+    related: [아크, 전기적 용융흔]
+
+  - canonical: 지락
+    synonyms: [지락사고, 접지사고]
+    en: [ground fault, earth fault]
+    abbr: []
+    category: 전기
+    related: [누전]
+
+  - canonical: 누전
+    synonyms: [누설전류, 누전사고]
+    en: [leakage current, current leakage]
+    abbr: []
+    category: 전기
+    note: 절연 불량으로 정상 경로 밖으로 전류가 흐르는 현상. 지락과 혼용되기도 함
+    related: [지락, 누전차단기]
+
+  - canonical: 아크
+    synonyms: [아크방전, 전기아크, 전호]
+    en: [electric arc, arcing, arc discharge]
+    abbr: []
+    category: 전기
+    related: [단락, 아크 비드]
+
+  - canonical: 아크 비드
+    synonyms: [아크비드, 아크 용융흔]
+    en: [arc bead]
+    abbr: []
+    category: 전기
+    note: 아크로 도체가 녹아 생긴 구슬 모양 용융흔
+    related: [전기적 용융흔]
+
+  - canonical: 전기적 용융흔
+    synonyms: [단락흔, 전기 용융흔, 단락 용융흔]
+    en: [electrical melting mark, arc melting]
+    abbr: []
+    category: 전기
+    note: 통전 상태 단락·아크로 생긴 용융 흔적. 1차·2차 구분은 별도 항목
+    related: [1차 용융흔, 2차 용융흔, 열적 용융흔, 금속조직 분석]
+
+  - canonical: 1차 용융흔
+    synonyms: [1차흔, 원인흔, 1차 단락흔]
+    en: [primary melting mark, primary arc bead]
+    abbr: []
+    category: 전기
+    note: 화재 원인이 된 단락으로 생긴 용융흔 (화재 전 발생)
+
+  - canonical: 2차 용융흔
+    synonyms: [2차흔, 결과흔, 2차 단락흔]
+    en: [secondary melting mark, secondary arc bead]
+    abbr: []
+    category: 전기
+    note: 화재 열로 피복이 손상된 뒤 생긴 단락의 용융흔 (화재 중 발생)
+
+  - canonical: 열적 용융흔
+    synonyms: [화염 용융흔, 열 용융흔]
+    en: [thermal melting, fire melting]
+    abbr: []
+    category: 전기
+    note: 통전과 무관하게 화염 열로 녹은 흔적. 전기적 용융흔과 구별 대상
+
+  - canonical: 트래킹
+    synonyms: [트래킹 현상, 트래킹 화재]
+    en: [tracking]
+    abbr: []
+    category: 전기
+    note: 절연체 표면 오염·습기로 탄화 도전로가 형성되는 현상
+    related: [흑연화, 플러그]
+
+  - canonical: 흑연화
+    synonyms: [그래파이트화, 탄화도전로]
+    en: [graphitization]
+    abbr: []
+    category: 전기
+    note: 유기 절연물이 탄화되어 도전성을 띠는 현상
+    related: [트래킹]
+
+  - canonical: 반단선
+    synonyms: [소선 단선, 부분 단선]
+    en: [partial wire breakage, strand breakage]
+    abbr: []
+    category: 전기
+    note: 전선 소선 일부가 끊겨 단면적 감소로 발열하는 상태
+    related: [접촉불량]
+
+  - canonical: 접촉불량
+    synonyms: [접촉저항 증가, 체결불량, 접속불량]
+    en: [poor contact, loose connection, high resistance connection]
+    abbr: []
+    category: 전기
+    related: [아산화동 증식, 반단선]
+
+  - canonical: 아산화동 증식
+    synonyms: [아산화동 발열, 아산화동 생성]
+    en: [copper oxide growth, glowing connection]
+    abbr: [Cu2O]
+    category: 전기
+    note: 접속부 동 산화물(아산화동)이 증식하며 국부 발열하는 현상
+    related: [접촉불량]
+
+  - canonical: 과부하
+    synonyms: [과부하 사용]
+    en: [overload]
+    abbr: []
+    category: 전기
+    note: 정격을 넘는 부하. 과전류와 동의어 아님(과전류는 단락 포함 상위 개념)
+    related: [과전류, 허용전류]
+
+  - canonical: 정전기
+    synonyms: [정전기 방전, 정전기 대전]
+    en: [static electricity, electrostatic discharge]
+    abbr: [ESD]
+    category: 전기
+    related: [접지, 본딩, 인화성 증기]
+
+  - canonical: 금속조직 분석
+    synonyms: [금속조직 관찰, 단면 조직 분석, 미세조직 분석]
+    en: [metallographic analysis, metallography]
+    abbr: []
+    category: 전기
+    note: 용융흔 단면을 연마·에칭해 1차/2차 용융흔을 구분하는 분석
+    related: [전기적 용융흔, 주사전자현미경]

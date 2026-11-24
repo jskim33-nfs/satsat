@@ -82,7 +82,7 @@ Chunk        id, document_id, page_no, heading_path("문서>3장>3.2"), text,
 Image        id, document_id, page_no, image_ref, bbox, caption, label("사진 3"),
              image_type(현장사진|현미경|도면|그래프|표캡처|기타), sensitive
 ImageRef     chunk_id, image_id, ref_text("사진 3의 ②")
-Term         canonical, synonyms[], en[], abbr[], category, note       ← 용어 사전
+Term         canonical, synonyms[], en[], abbr[], category, note, related[]  ← 용어 사전 (related는 낮은 가중치 확장)
 RecallRecord id, source(기관/API), product_name, brand, model_no, company,
              reason, action, announced_at, url, synced_at, raw_json
 IndexInfo    index_type, model_name, model_version, built_at, doc_count
