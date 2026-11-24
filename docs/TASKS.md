@@ -29,8 +29,8 @@
     - 시험 요소: 다중 시트, 2단 병합 헤더, 한 시트 내 복수 표, 수식, 차트, 숨김 시트, 가짜 PII 패턴(010-0000-xxxx, example.com)
     - xls가 10건 미만 — 추출 시험에 부족하면 스크립트 확장
 - [ ] **구형 HWP·PPT 렌더링 품질 테스트** → Q1 결정, `DECISIONS.md` 기록
-- [ ] **평가셋 30문항 작성** (`EVALUATION.md` 1절 비율)
-- [ ] 기존 TF-IDF 검색기로 평가셋 기준선 측정
+- [ ] **평가셋 30문항 작성** (`EVALUATION.md` 1절 비율) — 사용자 작성 중. 양식: `domains/fire-investigation/eval/평가셋_작성양식.xlsx` (`scripts/make_eval_template.ps1`, git 제외) → 받으면 questions.jsonl 변환
+- [ ] 기존 TF-IDF 검색기로 평가셋 기준선 측정 — 기존 코드 위치: `E:\안전과 SOP\SOP 검색 프로그램\`(초기판), `E:\안전과 SOP\SOP_ai\SOP-VSCode-handoff\`(BM25·Ollama 포함 후기판). 어느 쪽이 기준선인지 확인 필요
 - [ ] 공공데이터포털 리콜 API 활용신청 (국표원 리콜, 행안부 회수·판매중지) → Q6
 - [ ] 용어 사전 초안 50개 (`domains/fire-investigation/glossary/`)
 
