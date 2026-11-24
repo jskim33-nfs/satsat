@@ -44,7 +44,11 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
 
 ## Week 1 — 텍스트 기반 검색 완성
 
-- [ ] 암호화 저장 계층 (`store/`, `security/`) — 이후 모든 모듈이 이것만 사용
+- [x] 암호화 저장 계층 (`store/`, `security/`) — 이후 모든 모듈이 이것만 사용 (2026-11-24, D-13)
+  - `Storage` 진입점: BlobStore(AES-256-GCM, ID↔파일 AAD 결합, 무작위/HMAC ID), SQLCipher DB(temp_store=MEMORY), EFS 평문 작업 폴더(자동 삭제·잔여물 정리), 키 표식
+  - 키: Windows 자격 증명 관리자 + HKDF 용도별 파생, 비밀번호 백업 `python -m satsat.security.keycli init|backup|restore`
+  - 테스트 22개: 평문 미검출(UTF-8/16/CP949), 변조·바꿔치기·키 불일치 감지, 경로 조작 ID 거부, 작업 폴더 삭제
+  - 남음: 대용량 파일 스트리밍 암호화(현재 메모리 일괄), 사용자 PC에서 `keycli init` + `backup` 1회
 - [ ] 도메인 팩 로더 + `_template` 팩 + `fire-investigation` 팩 골격
 - [ ] ingest: 폴더 탐색, 해시, 변경 감지, 재개 가능한 작업 큐
 - [ ] convert: 형식별 → PDF → 페이지 이미지, 품질 검사, 실패 목록

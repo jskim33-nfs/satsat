@@ -8,6 +8,8 @@ version = "0.0.1"
 description = "샅샅: 비정형 자료 멀티모달 검색 엔진"
 requires-python = ">=3.11"
 dependencies = [
+    "cryptography>=44",
+    "sqlcipher3-wheels>=0.5.7",
     "pypdfium2>=4.30",
     "pywin32>=306; sys_platform == 'win32'",
 ]
