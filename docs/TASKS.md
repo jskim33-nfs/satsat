@@ -54,7 +54,10 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - `_template`: 용어 0·범용 등급 3·패싯 없음 / `fire-investigation`: PRD 등급 7단계, 패싯(사고유형·착화원·물질·장비)
   - PRD 완료 기준 8 자동 테스트: 화재 팩 용어가 엔진 코드에 있으면 실패 (일반어 허용 목록: 어댑터)
   - 의존성(승인): PyYAML
-- [ ] ingest: 폴더 탐색, 해시, 변경 감지, 재개 가능한 작업 큐
+- [x] ingest: 폴더 탐색, 해시, 변경 감지, 재개 가능한 작업 큐 (2026-11-24)
+  - `formats`(시그니처·ZIP 구조 판별, 확장자 불일치·암호 의심 표시) · `scanner` · `catalog.sync`(신규·변경·삭제·이동·중복) · `queue`(claim/done/failed, recover, 3회 재시도, PermanentError)
+  - PRD 완료 기준 3·4 자동 테스트, 원본 폴더 불변 테스트 (ingest 테스트 30개)
+  - 실제 샘플 스모크: 1,110개 등록 38.7초, 중복 207개(19%), 판별 실패 0, 변경 없는 재동기화 0.03초·해시 0건
 - [ ] convert: 형식별 → PDF → 페이지 이미지, 품질 검사, 실패 목록
 - [ ] extract: HWPX·PPTX(노트 포함)·PDF 텍스트·제목 경로, OCR + 신뢰도
 - [ ] extract: 엑셀 시트·표 영역 분할 [P1]
