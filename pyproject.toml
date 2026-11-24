@@ -7,7 +7,10 @@ name = "satsat"
 version = "0.0.1"
 description = "샅샅: 비정형 자료 멀티모달 검색 엔진"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "pypdfium2>=4.30",
+    "pywin32>=306; sys_platform == 'win32'",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -25,6 +28,10 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# 실험·운영 스크립트: HTML 템플릿·사용법 문자열이 길다
+"scripts/*" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

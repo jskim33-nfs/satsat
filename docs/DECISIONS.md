@@ -53,6 +53,12 @@
 - 대안: E: BitLocker(전체 보호, 암호화 시간·복구키 관리 부담), VeraCrypt(별도 설치·매번 마운트). 출품 전 BitLocker 재검토 가능.
 - 상태: 확정
 
+**D-11 | 2026-11-24 | PDF 렌더링·페이지 처리: PyMuPDF 대신 pypdfium2**
+- 이유: PyMuPDF는 AGPL-3.0 — 웹으로 외부 검토자에게 서비스하면 소스 공개 의무 위험. pypdfium2(Apache-2.0/BSD-3, Chrome PDFium)는 제약 없음.
+- 영향: ARCHITECTURE의 "PyMuPDF [권장]"을 대체. 텍스트 위치 등 부가 기능이 부족하면 별도 보완.
+- 함께 승인: pywin32(PSF) — 한글·PowerPoint COM 자동화.
+- 상태: 확정 (사용자 승인 2026-11-24)
+
 ## 미결정
 
 | Q | 내용 | 후보 |
