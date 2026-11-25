@@ -19,7 +19,9 @@ from typing import Protocol
 import sqlcipher3
 
 from satsat.domain.models import Glossary
-from satsat.index.lexical import LexicalIndex, document_titles
+from satsat.index.lexical import ChunkHit, LexicalIndex, document_titles
+from satsat.index.vectors import VectorIndex
+from satsat.models.base import Embedder
 from satsat.search.expand import QUERY_WEIGHT, ExpandedQuery, QueryExpander
 from satsat.search.rrf import rrf
 
@@ -27,6 +29,7 @@ CANDIDATE_CHUNKS = 300  # BM25에서 가져올 청크 후보
 CANDIDATE_TITLES = 50
 TITLE_PAGES_PER_DOC = 3  # 파일 이름 순위에서 문서당 펼칠 쪽 수
 TITLE_WEIGHT = 1.0  # 파일 이름 순위의 RRF 가중치 (평가로 조정)
+VECTOR_WEIGHT = 1.0  # 벡터 순위의 RRF 가중치 (평가로 조정)
 SNIPPET_CHARS = 160
 
 
@@ -36,6 +39,8 @@ class SearchRequest:
     k: int = 10
     doc_ids: frozenset[str] | None = None  # 이 문서들 안에서만 (필터)
     expand: bool = True  # 용어 사전 확장
+    lexical: bool = True  # 키워드(BM25) 순위 사용
+    vectors: bool = True  # 벡터 순위 사용 (벡터 색인이 있을 때)
 
 
 @dataclass(frozen=True)
@@ -84,10 +89,22 @@ class LocalSearchProvider:
     name = "local"
 
     def __init__(
-        self, conn: sqlcipher3.Connection, lexical: LexicalIndex, glossary: Glossary
+        self,
+        conn: sqlcipher3.Connection,
+        lexical: LexicalIndex,
+        glossary: Glossary,
+        *,
+        vectors: VectorIndex | None = None,
+        embedder: Embedder | None = None,
     ) -> None:
+        if (vectors is None) != (embedder is None):
+            raise ValueError("벡터 색인과 임베딩 모델은 함께 지정해야 합니다.")
+        if vectors is not None and embedder is not None and vectors.model_id != embedder.model_id:
+            raise ValueError("벡터 색인과 질의 임베딩 모델이 다릅니다.")
         self.conn = conn
         self.lexical = lexical
+        self.vectors = vectors
+        self.embedder = embedder
         self.expander = QueryExpander(glossary, lexical.tokenizer)
         self.titles = document_titles(conn)
 
@@ -99,31 +116,49 @@ class LocalSearchProvider:
 
     def search(self, req: SearchRequest) -> list[SearchHit]:
         q = self.expand(req.query, use_glossary=req.expand)
-        if not q.weights:
-            return []
         shas = set(req.doc_ids) if req.doc_ids is not None else None
-        chunk_hits = self.lexical.search_chunks(q.weights, CANDIDATE_CHUNKS, shas)
-        title_hits = self.lexical.search_titles(q.weights, CANDIDATE_TITLES, shas)
+        use_vectors = req.vectors and self.vectors is not None and self.embedder is not None
+        use_lexical = req.lexical and bool(q.weights)
+        if not req.query.strip() or not (use_lexical or use_vectors):
+            return []
 
-        # 쪽 순위 (본문)
-        page_rank: list[tuple[str, int]] = []
+        rankings: list[list[tuple[str, int]]] = []
+        weights: list[float] = []
         page_chunks: dict[tuple[str, int], list[int]] = {}
         doc_pages: dict[str, list[int]] = {}
-        for h in chunk_hits:
-            key = (h.sha256, h.page_no)
-            if key not in page_chunks:
-                page_chunks[key] = []
-                page_rank.append(key)
-                doc_pages.setdefault(h.sha256, []).append(h.page_no)
-            page_chunks[key].append(h.chunk_id)
 
-        # 쪽 순위 (파일 이름)
-        title_rank: list[tuple[str, int]] = []
-        for t in title_hits:
-            pages = doc_pages.get(t.sha256) or [1]
-            title_rank.extend((t.sha256, p) for p in pages[:TITLE_PAGES_PER_DOC])
+        def pages_of(hits: list[ChunkHit]) -> list[tuple[str, int]]:
+            """청크 순위 → 쪽 순위 (쪽의 순위 = 그 쪽에서 가장 잘 맞은 청크의 순위)."""
+            ranking: list[tuple[str, int]] = []
+            for h in hits:
+                key = (h.sha256, h.page_no)
+                if key not in ranking:
+                    ranking.append(key)
+                chunks = page_chunks.setdefault(key, [])
+                if not chunks:
+                    doc_pages.setdefault(h.sha256, []).append(h.page_no)
+                if h.chunk_id not in chunks:
+                    chunks.append(h.chunk_id)
+            return ranking
 
-        fused = rrf([page_rank, title_rank], weights=[1.0, TITLE_WEIGHT])[: req.k]
+        if use_lexical:
+            rankings.append(pages_of(self.lexical.search_chunks(q.weights, CANDIDATE_CHUNKS, shas)))
+            weights.append(1.0)
+        if use_vectors:
+            assert self.vectors is not None and self.embedder is not None
+            qvec = self.embedder.embed_query(req.query)
+            rankings.append(pages_of(self.vectors.search(qvec, CANDIDATE_CHUNKS, shas)))
+            weights.append(VECTOR_WEIGHT)
+        if use_lexical:
+            # 파일 이름 순위 → 그 문서의 상위 쪽 (본문·벡터에서 잘 맞은 순, 없으면 1쪽)
+            title_rank: list[tuple[str, int]] = []
+            for t in self.lexical.search_titles(q.weights, CANDIDATE_TITLES, shas):
+                pages = doc_pages.get(t.sha256) or [1]
+                title_rank.extend((t.sha256, p) for p in pages[:TITLE_PAGES_PER_DOC])
+            rankings.append(title_rank)
+            weights.append(TITLE_WEIGHT)
+
+        fused = rrf(rankings, weights=weights)[: req.k]
         return [
             self._hit(sha, page_no, rank, score, page_chunks.get((sha, page_no), []), q)
             for rank, ((sha, page_no), score) in enumerate(fused, 1)

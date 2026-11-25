@@ -3,6 +3,7 @@
   python -m satsat.cli index          # 탐색 → 대기 파일 변환·추출·토큰 (재실행하면 이어서)
   python -m satsat.cli status         # 상태별·실패 사유별·품질 표시별 건수
   python -m satsat.cli status --paths # 파일 경로까지 (화면에만, 로그에 남기지 말 것)
+  python -m satsat.cli embed --model bge-m3   # 텍스트 벡터 (Ollama, 재실행하면 이어서)
 
 설정은 환경 변수(SATSAT_DATA_DIR, SATSAT_SOURCE_DIRS)에서 읽고, 명령 인자로 덮어쓸 수 있다.
 진행 출력에는 숫자만 쓴다 (SECURITY.md 5절: 파일명·원문 금지).
@@ -107,6 +108,40 @@ def cmd_index(st: Storage, settings: Settings) -> None:
     conn.close()
 
 
+def cmd_embed(st: Storage, key: str) -> None:
+    from satsat.index.vectors import update_vectors
+    from satsat.models import make_embedder
+
+    embedder = make_embedder(key)
+    print(f"임베딩 {embedder.model_id} (버전 {embedder.version}, {embedder.dim}차원)", flush=True)
+    conn = st.connect()
+    stop = {"flag": False}
+
+    def _on_signal(_sig: int, _frame: object) -> None:
+        stop["flag"] = True
+        print("중지 요청 — 지금 문서를 끝내고 멈춥니다.", flush=True)
+
+    signal.signal(signal.SIGINT, _on_signal)
+    start = time.perf_counter()
+    last = 0.0
+
+    def _progress(done: int, total: int) -> None:
+        nonlocal last
+        now = time.perf_counter()
+        if now - last < 30 and done < total:
+            return
+        last = now
+        eta = (now - start) / done * (total - done)
+        print(
+            f"[{done}/{total}] 경과 {_fmt_secs(now - start)} · 남은 예상 {_fmt_secs(eta)}",
+            flush=True,
+        )
+
+    n = update_vectors(st, conn, embedder, key, should_stop=lambda: stop["flag"], on_doc=_progress)
+    print(f"끝: 문서 {n}건 임베딩 · 경과 {_fmt_secs(time.perf_counter() - start)}", flush=True)
+    conn.close()
+
+
 def cmd_status(st: Storage, show_paths: bool) -> None:
     conn = st.connect()
     catalog.ensure_schema(conn)
@@ -147,12 +182,16 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("index")
     s = sub.add_parser("status")
     s.add_argument("--paths", action="store_true", help="실패·품질 의심 파일 경로 표시")
+    e = sub.add_parser("embed")
+    e.add_argument("--model", required=True, help="임베딩 키 (satsat.models.EMBEDDERS)")
     args = ap.parse_args(argv)
 
     settings = _settings(args)
     st = open_storage(settings)
     if args.cmd == "index":
         cmd_index(st, settings)
+    elif args.cmd == "embed":
+        cmd_embed(st, args.model)
     else:
         cmd_status(st, args.paths)
 

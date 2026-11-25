@@ -20,8 +20,10 @@ RETRIEVE_PAGES = 100  # 문서 순위를 만들 쪽 후보 수 (문서 R@5·MRR@
 
 # 구성 이름 → 검색 요청 옵션. 새 구성 요소(벡터·재정렬)는 여기에 추가한다.
 CONFIGS: dict[str, dict] = {
-    "default": {"expand": True},
-    "bm25": {"expand": False},
+    "bm25": {"expand": False, "vectors": False},
+    "bm25+dict": {"expand": True, "vectors": False},
+    "vector": {"lexical": False, "vectors": True},
+    "default": {"expand": True, "vectors": True},  # 키워드 + 사전 + 벡터 (RRF)
 }
 
 

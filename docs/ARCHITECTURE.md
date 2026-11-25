@@ -61,12 +61,12 @@
 | OCR | 한국어 지원 OCR (후보 비교) | [검증] |
 | 한국어 형태소 | Kiwi (kiwipiepy) + 필요시 n-gram 보조 | [권장] |
 | 키워드 검색 | BM25 (자체 구현 또는 라이브러리) | [권장] |
-| 텍스트 임베딩 | 한국어·다국어 임베딩 모델 (후보 비교) | [검증] |
-| 벡터 저장 | Qdrant(로컬) 또는 FAISS | [검증] |
+| 텍스트 임베딩 | bge-m3 · Qwen3-Embedding-4B (Ollama), KURE-v3 후보 — 평가로 선택 | [검증] D-18 |
+| 벡터 저장 | 암호화 저장소의 문서별 행렬 + 메모리 numpy 전수 비교 (Qdrant는 평문 파일이라 제외) | [확정] D-18 |
 | 시각 검색 | ColPali / ColQwen 계열 | [검증] Q3 |
 | 메타 DB | SQLite + SQLCipher (DB 파일 전체 암호화) | [권장] |
 | 파일 암호화 | AES-256-GCM (`cryptography`), 키는 Windows DPAPI/자격 증명 관리자 | [권장] |
-| 로컬 모델 서버 | Ollama / LM Studio / vLLM(WSL2) 중 OpenAI 호환 엔드포인트 | [검증] Q2 |
+| 로컬 모델 서버 | Ollama (루프백 전용, 표준 라이브러리 HTTP) | [확정] D-18 |
 | 리버스 프록시·HTTPS | Caddy 또는 nginx | [권장] |
 
 ## 4. 데이터 모델

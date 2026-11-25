@@ -79,8 +79,15 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 테스트 12개: 참조 구현과 점수 일치, AND 아님, 증분 분석(새 파일 청크만), 삭제 문서 제외
   - 스모크(실제 41건·1,293청크): 분석 186k자/초, 색인 생성 0.03초, 검색 중앙값 0.3ms
   - 의존성(승인): kiwipiepy (LGPL-3.0, 기관 배포 전 라이선스 확인)
-- [ ] 모델 어댑터: Embedder / ChatModel (local 구현, openai·anthropic 비활성 스텁)
-- [ ] index: 텍스트 임베딩 (모델 후보 2~3개 비교)
+- [x] 모델 어댑터: Embedder / ChatModel (local 구현, openai·anthropic 비활성 스텁) (2026-11-25, D-18)
+  - `OllamaClient`: 루프백 주소만 허용, 시스템 프록시 무시, 오류에 입력 원문 없음 · `OllamaEmbedder`(질의 지시문·배치·L2 정규화·모델 다이제스트=버전) · `OllamaChat`(이미지·JSON 스키마)
+  - `OpenAIChat`·`AnthropicChat`: 설정이 꺼져 있으면 생성자에서 예외, 켜도 호출 미구현(PRD 7절)
+  - 테스트: 가짜 Ollama 서버, 루프백 외 연결 0건(PRD 완료 기준 11)
+- [x] index: 텍스트 임베딩 — 색인·검색 구현 (2026-11-25, D-18). 후보 비교는 평가셋 작성 후
+  - 후보: bge-m3(1024차원) · qwen3-embedding:4b(2560차원), Ollama. KURE-v3는 2단계(torch 승인 후)
+  - 문서별 float16 행렬을 암호화 저장소에, 모델 버전·청크 서명으로 증분, 검색은 numpy 내적 → RRF 세 번째 목록
+  - `python -m satsat.cli embed --model <키>` · 평가 구성 `bm25` / `bm25+dict` / `vector` / `default`(하이브리드)
+  - 실측(문서 150건·청크 5.7천): bge-m3 1분 49초, qwen3-4b 2분 28초(165건), 하이브리드 검색 중앙값 30ms
 - [x] search: SearchProvider(local), 용어 사전 확장, RRF (2026-11-25, D-17)
   - `QueryExpander`: 사전 표기 찾기(공백 무시, 영문 낱말 경계, 긴 표기 우선) → 같은 뜻 0.6·관련어 0.3 가중 토큰(최댓값)
   - `rrf()`: 순위만 사용, 목록별 가중치 · `LocalSearchProvider`: 본문 쪽 순위 + 파일 이름 순위 → RRF → `SearchHit`(쪽·발췌·이미지 ID)

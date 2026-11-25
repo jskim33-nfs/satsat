@@ -130,7 +130,9 @@ class LexicalIndex:
         allowed = None
         if shas is not None:
             allowed = {i for i, s in enumerate(self.title_shas) if s in shas}
-        return [TitleHit(self.title_shas[h.key], h.score) for h in self.titles.search(query, k, allowed)]
+        return [
+            TitleHit(self.title_shas[h.key], h.score) for h in self.titles.search(query, k, allowed)
+        ]
 
 
 def document_titles(conn: sqlcipher3.Connection) -> dict[str, str]:
@@ -161,8 +163,7 @@ def load_lexical(conn: sqlcipher3.Connection, tokenizer: KoreanTokenizer) -> Lex
     titles = document_titles(conn)
     title_shas = list(titles)
     title_index = Bm25Index.build(
-        (i, toks)
-        for i, toks in enumerate(tokenizer.tokenize_many(titles[s] for s in title_shas))
+        (i, toks) for i, toks in enumerate(tokenizer.tokenize_many(titles[s] for s in title_shas))
     )
     with conn:
         conn.execute(

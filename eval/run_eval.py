@@ -1,7 +1,7 @@
 """검색 평가 실행 (EVALUATION.md 5절).
 
   .venv\\Scripts\\python eval/run_eval.py --config default
-  .venv\\Scripts\\python eval/run_eval.py --config all --data-dir E:\\satsat-data
+  .venv\\Scripts\\python eval/run_eval.py --config all --data-dir E:\\satsat-data --embedder bge-m3
 
 평가셋: 도메인 팩의 eval 경로(pack.yaml `eval`, 기본 eval/questions.jsonl).
 결과: eval/results/<날짜>_<구성>.json (git 제외). 화면·결과에는 문항 id와 숫자만.
@@ -21,6 +21,8 @@ from satsat.config import load_settings
 from satsat.domain import load_pack
 from satsat.evaluation import CONFIGS, EvalReport, load_questions, run_eval
 from satsat.index import KoreanTokenizer, load_lexical
+from satsat.index.vectors import load_vectors
+from satsat.models import EMBEDDERS, make_embedder
 from satsat.search import LocalSearchProvider
 from satsat.search import expand as expand_mod
 from satsat.search import provider as provider_mod
@@ -60,6 +62,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--data-dir", type=Path)
     ap.add_argument("--pack", help="도메인 팩 (기본: SATSAT_DOMAIN_PACK)")
     ap.add_argument("--questions", type=Path, help="평가셋 경로 (기본: 팩의 eval)")
+    ap.add_argument("--embedder", help=f"벡터 색인 임베딩 키 ({', '.join(EMBEDDERS)})")
     ap.add_argument("--no-save", action="store_true")
     args = ap.parse_args(argv)
 
@@ -75,11 +78,22 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit("평가셋이 없습니다. eval/import_questions.py로 작성 양식을 변환하세요.")
     questions = load_questions(qpath)
     configs = list(CONFIGS) if args.config == "all" else [args.config]
+    if not args.embedder:
+        skipped = [c for c in configs if CONFIGS[c].get("vectors", True)]
+        configs = [c for c in configs if c not in skipped]
+        if skipped:
+            print(f"벡터 구성 건너뜀(--embedder 없음): {', '.join(skipped)}")
 
     st = open_storage(settings)
     conn = st.connect()
     lexical = load_lexical(conn, KoreanTokenizer())
-    provider = LocalSearchProvider(conn, lexical, pack.glossary)
+    vectors = embedder = None
+    if args.embedder:
+        embedder = make_embedder(args.embedder)
+        vectors = load_vectors(st, conn, args.embedder, embedder)
+        if vectors.stale_docs:
+            print(f"경고: 모델 버전이 달라 빠진 문서 {vectors.stale_docs}건 (cli embed로 갱신)")
+    provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=embedder)
     index_info = {
         r[0]: {"model": r[1], "version": r[2], "doc_count": r[4]}
         for r in conn.execute("SELECT * FROM index_info")
@@ -92,7 +106,8 @@ def main(argv: list[str] | None = None) -> None:
         print_report(rep)
         if not args.no_save:
             RESULTS_DIR.mkdir(exist_ok=True)
-            out = RESULTS_DIR / f"{date.today().isoformat()}_{cfg}.json"
+            tag = f"{cfg}_{args.embedder}" if CONFIGS[cfg].get("vectors", True) else cfg
+            out = RESULTS_DIR / f"{date.today().isoformat()}_{tag}.json"
             payload = rep.to_json() | {
                 "date": date.today().isoformat(),
                 "pack": f"{pack.name} {pack.version}",
@@ -102,6 +117,8 @@ def main(argv: list[str] | None = None) -> None:
                     "synonym_weight": expand_mod.SYNONYM_WEIGHT,
                     "related_weight": expand_mod.RELATED_WEIGHT,
                     "title_weight": provider_mod.TITLE_WEIGHT,
+                    "vector_weight": provider_mod.VECTOR_WEIGHT,
+                    "embedder": args.embedder,
                     "candidate_chunks": provider_mod.CANDIDATE_CHUNKS,
                 },
             }

@@ -54,4 +54,5 @@
 - 무작위 16진수 ID에 대한 "부분 문자열 없음" 테스트는 a~f 글자로 하면 우연히 실패한다 (g~z 글자 사용)
 - PowerShell 5.1 스크립트(.ps1)에 한글이 있으면 UTF-8 **BOM**으로 저장해야 깨지지 않음
 - Excel `Workbooks.Open`에 위치 인자로 `None`을 넘기면 COM 오류 → 이름 인자(`Filename=`, `ReadOnly=` …)만 사용
-- COM 객체 참조를 `Quit()` 뒤까지 들고 있으면 해제 시 `0x80010108`(RPC_E_DISCONNECTED) → Quit 전에 `del` 
+- COM 객체 참조를 `Quit()` 뒤까지 들고 있으면 해제 시 `0x80010108`(RPC_E_DISCONNECTED) → Quit 전에 `del`
+- `.gitignore`의 `index/` 같은 폴더 규칙은 모든 깊이에 걸린다(`src/satsat/index/`까지 무시됨) → 루트 폴더는 `/index/`처럼 앞에 `/`. 커밋 후 `git ls-files`로 확인 

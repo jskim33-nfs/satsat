@@ -85,8 +85,6 @@ class Bm25Index:
                 denom = tf + k1 * (1 - b + b * lengths[pos] / avg)
                 scores[pos] = scores.get(pos, 0.0) + w * tf * (k1 + 1) / denom
         keys = self._keys
-        items = (
-            (s, keys[p]) for p, s in scores.items() if allowed is None or keys[p] in allowed
-        )
+        items = ((s, keys[p]) for p, s in scores.items() if allowed is None or keys[p] in allowed)
         top = heapq.nlargest(k, items)
         return [Hit(key, score) for score, key in top]
