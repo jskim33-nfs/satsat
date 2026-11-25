@@ -66,5 +66,5 @@
 
 ## 5. 실행
 
-- `eval/run_eval.py --config <구성>` 한 번으로 위 지표 전부 출력 (구현 예정, `TASKS.md` 참조)
+- `eval/run_eval.py --config <구성|all>` 한 번으로 검색 지표 출력 (답변 지표는 answer 모듈 이후). 사용법은 `eval/README.md`
 - 결과는 `eval/results/날짜_구성.json`으로 저장

@@ -86,7 +86,11 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - `rrf()`: 순위만 사용, 목록별 가중치 · `LocalSearchProvider`: 본문 쪽 순위 + 파일 이름 순위 → RRF → `SearchHit`(쪽·발췌·이미지 ID)
   - 테스트 11개: 다른 표기로 쪽 찾기, 파일 이름만 맞은 문서, 쪽 중복 없음, 문서 필터, 영문 약어 오탐 방지
   - 운영 명령 `python -m satsat.cli index|status` (전체 색인 실행·재개, 숫자만 출력)
-- [ ] `eval/run_eval.py` 작성, 실험표 기록
+- [x] `eval/run_eval.py` 작성 (2026-11-25) — 실험표 기록은 평가셋 작성 후
+  - `import_questions.py`: 작성 양식 xlsx → questions.jsonl (표준 라이브러리로 xlsx 읽기, 의존성·Excel 불필요)
+  - 정답 경로 → 문서 ID(경로 일치, 없으면 끝부분 유일 일치), 미색인·실패 파일은 따로 보고
+  - 문서 R@5 · 쪽 R@5 · MRR@10 전체·유형별, 구성 `default`/`bm25` 비교, 결과에는 id·숫자만
+  - 테스트 13개
 - [ ] 외부 소스 인터페이스 + `fire-investigation` 팩의 리콜 API 동기화·로컬 매칭
 - [ ] web: 최소 검색 화면 + 원본 페이지 보기 (로그인 포함)
 

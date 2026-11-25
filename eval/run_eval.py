@@ -1,0 +1,114 @@
+"""검색 평가 실행 (EVALUATION.md 5절).
+
+  .venv\\Scripts\\python eval/run_eval.py --config default
+  .venv\\Scripts\\python eval/run_eval.py --config all --data-dir E:\\satsat-data
+
+평가셋: 도메인 팩의 eval 경로(pack.yaml `eval`, 기본 eval/questions.jsonl).
+결과: eval/results/<날짜>_<구성>.json (git 제외). 화면·결과에는 문항 id와 숫자만.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+from satsat.cli import open_storage
+from satsat.config import load_settings
+from satsat.domain import load_pack
+from satsat.evaluation import CONFIGS, EvalReport, load_questions, run_eval
+from satsat.index import KoreanTokenizer, load_lexical
+from satsat.search import LocalSearchProvider
+from satsat.search import expand as expand_mod
+from satsat.search import provider as provider_mod
+
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+
+
+def _pct(v: float | None) -> str:
+    return "   -  " if v is None else f"{v * 100:5.1f}%"
+
+
+def print_report(rep: EvalReport) -> None:
+    print(f"\n[{rep.config}] 검색 중앙값 {rep.latency_ms_median:.1f}ms")
+    print(f"  {'유형':<16}{'n':>4}  {'문서R@5':>7}  {'쪽R@5':>7} (n)  {'MRR@10':>6}")
+    if not rep.summary:
+        print("  채점할 문항이 없습니다 (정답 문서가 있는 문항 0건).")
+    order = ["all", *sorted(k for k in rep.summary if k != "all")] if rep.summary else []
+    for name in order:
+        s = rep.summary[name]
+        print(
+            f"  {name:<16}{s.n:>4}  {_pct(s.doc_recall5):>7}  {_pct(s.page_recall5):>7}"
+            f" ({s.page_n:>2})  {s.mrr10:6.3f}"
+        )
+    misses = [s.id for s in rep.scores if s.doc_recall5 == 0]
+    if misses:
+        print(f"  상위 5문서에 정답 없음: {', '.join(misses)}")
+    if rep.skipped:
+        print(f"  평가 제외 {len(rep.skipped)}건: {', '.join(sorted(rep.skipped))}")
+    if rep.unresolved:
+        detail = ", ".join(f"{q}({'/'.join(v)})" for q, v in sorted(rep.unresolved.items()))
+        print(f"  정답 파일 일부가 색인에 없음: {detail}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="샅샅 검색 평가")
+    ap.add_argument("--config", default="default", help=f"{', '.join(CONFIGS)} 또는 all")
+    ap.add_argument("--data-dir", type=Path)
+    ap.add_argument("--pack", help="도메인 팩 (기본: SATSAT_DOMAIN_PACK)")
+    ap.add_argument("--questions", type=Path, help="평가셋 경로 (기본: 팩의 eval)")
+    ap.add_argument("--no-save", action="store_true")
+    args = ap.parse_args(argv)
+
+    env = dict(os.environ)
+    if args.data_dir:
+        env["SATSAT_DATA_DIR"] = str(args.data_dir)
+    if args.pack:
+        env["SATSAT_DOMAIN_PACK"] = args.pack
+    settings = load_settings(env)
+    pack = load_pack(settings.domains_dir, settings.domain_pack)
+    qpath = args.questions or pack.eval_path
+    if qpath is None or not qpath.exists():
+        sys.exit("평가셋이 없습니다. eval/import_questions.py로 작성 양식을 변환하세요.")
+    questions = load_questions(qpath)
+    configs = list(CONFIGS) if args.config == "all" else [args.config]
+
+    st = open_storage(settings)
+    conn = st.connect()
+    lexical = load_lexical(conn, KoreanTokenizer())
+    provider = LocalSearchProvider(conn, lexical, pack.glossary)
+    index_info = {
+        r[0]: {"model": r[1], "version": r[2], "doc_count": r[4]}
+        for r in conn.execute("SELECT * FROM index_info")
+    }
+    n_docs = len(lexical.title_shas)
+    print(f"팩 {pack.name} {pack.version} · 문항 {len(questions)} · 색인 문서 {n_docs}")
+
+    for cfg in configs:
+        rep = run_eval(conn, provider, questions, cfg)
+        print_report(rep)
+        if not args.no_save:
+            RESULTS_DIR.mkdir(exist_ok=True)
+            out = RESULTS_DIR / f"{date.today().isoformat()}_{cfg}.json"
+            payload = rep.to_json() | {
+                "date": date.today().isoformat(),
+                "pack": f"{pack.name} {pack.version}",
+                "glossary_terms": len(pack.glossary),
+                "index": index_info,
+                "params": {
+                    "synonym_weight": expand_mod.SYNONYM_WEIGHT,
+                    "related_weight": expand_mod.RELATED_WEIGHT,
+                    "title_weight": provider_mod.TITLE_WEIGHT,
+                    "candidate_chunks": provider_mod.CANDIDATE_CHUNKS,
+                },
+            }
+            out.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"  저장: eval/results/{out.name}")
+    conn.close()
+
+
+if __name__ == "__main__":
+    main()
