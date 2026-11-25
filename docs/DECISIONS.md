@@ -76,6 +76,19 @@
 - 대안: DPAPI로 감싼 키 파일을 데이터 폴더에 → 키·데이터 동거라 제외. 키 입력식 → 무인 재시작 불가로 제외.
 - 상태: 확정
 
+**D-14 | 2026-11-25 | 변환 단계 구성 (convert)**
+- 의존성(승인): Pillow(HPND) — 페이지 이미지 WebP 압축·썸네일·jpg/png 처리. 표준 라이브러리 PNG는 페이지당 1~3MB라 수만 쪽 저장에 부적합.
+- 페이지 이미지: 150 DPI, 긴 변 최대 2400px, WebP q80 + 썸네일(긴 변 400px). 모두 암호화 blob. `RENDER_VERSION`을 올리면 다시 만든다.
+- 결과 키는 파일 내용(SHA-256): 사본·이동 파일은 다시 변환하지 않는다. 기록은 blob을 다 쓴 뒤 한 트랜잭션 → 중간 종료 시 반쯤 된 결과 없음.
+- 변환기 순서(D-12): hwp·hwpx → 한글, ppt·pptx → PowerPoint, xls·xlsx → Excel, 실패 시 LibreOffice(`fallback_engine` 표시). jpg·png는 PDF 없이 페이지 1장. 암호·DRM 문서는 다른 변환기로도 시도하지 않는다.
+- 멈춤 대비: COM 변환은 하위 프로세스 + 시간 제한(120초 + MB당 15초, 최대 900초). 초과 시 이번 작업이 띄운 Office 프로세스만 종료(사용자가 연 한글·PowerPoint는 그대로).
+- 쪽수 상식 검사: 0쪽·3,000쪽 초과·원본 보고 쪽수의 2배+10 초과는 결과를 버리고 다음 변환기로. 작은 차이는 `page_count_mismatch`, 원본 쪽수를 모르는 LibreOffice는 `page_count_unverified`.
+- 품질 표시: 빈 페이지 절반 이상, 전부 빈 페이지, 글자 레이어 없음(OCR 대상), 권한 제한 PDF.
+- 안전: Office 매크로 끔(AutomationSecurity=3), Excel 외부 링크 갱신 안 함, 암호 문서는 입력 창 대신 즉시 실패(가짜 암호 인자 — 해제 시도 아님). 암호화 OOXML·PowerPoint 97 암호화는 변환 전에 OLE 스트림 이름으로 판별.
+- LibreOffice: H2Orestart를 설치한 프로필 템플릿(`<data>/work/lo-profile-template`, EFS)을 작업마다 복사해 사용, TEMP·TMP도 작업 폴더로. 확장이 없으면 hwp는 LibreOffice로 변환하지 않는다(Q1 쓰레기 PDF 방지).
+- 한계: 한글·Office가 DCOM으로 뜨면 환경 변수를 물려받지 않아, 그 프로그램 자체의 임시·자동 복구 파일 위치는 통제하지 못한다(사용자 프로필 쪽). 읽기 전용으로 열고 바로 닫아 노출을 줄인다. 출품 전 점검 항목.
+- 상태: 확정
+
 ## 미결정
 
 | Q | 내용 | 후보 |

@@ -58,7 +58,12 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - `formats`(시그니처·ZIP 구조 판별, 확장자 불일치·암호 의심 표시) · `scanner` · `catalog.sync`(신규·변경·삭제·이동·중복) · `queue`(claim/done/failed, recover, 3회 재시도, PermanentError)
   - PRD 완료 기준 3·4 자동 테스트, 원본 폴더 불변 테스트 (ingest 테스트 30개)
   - 실제 샘플 스모크: 1,110개 등록 38.7초, 중복 207개(19%), 판별 실패 0, 변경 없는 재동기화 0.03초·해시 0건
-- [ ] convert: 형식별 → PDF → 페이지 이미지, 품질 검사, 실패 목록
+- [x] convert: 형식별 → PDF → 페이지 이미지, 품질 검사, 실패 목록 (2026-11-25, D-14)
+  - `office`(한글·PowerPoint·Excel COM, 하위 프로세스+시간 제한) · `libreoffice`(대체, H2Orestart 프로필 템플릿) · `render`(150 DPI WebP+썸네일, 빈 페이지·글자 수) · `pipeline`(변환기 순서, 쪽수 상식 검사, 내용 해시 캐시, `list_failures`·`list_quality_issues`)
+  - 테스트 16개(+실제 PowerPoint·Excel 선택 실행 `SATSAT_TEST_OFFICE=1`): 대체 경로 표시, 암호 문서 다른 변환기 시도 안 함, 쓰레기 PDF 거부, 저장소 평문 서명 미검출, 작업 폴더 삭제, 원본 불변
+  - 의존성(승인): Pillow
+  - 실제 샘플 스모크 42건(형식별 크기 분산 추출): 전부 성공, 1,080쪽, 쪽수 불일치 0, 기본 변환기 실패 0. 평균 hwp 7.1초·hwpx 6.0초·ppt 31.7초(최대 125.6초)·pptx 10.2초·xls/xlsx 9~14초·pdf 2.1초. 저장 쪽당 약 320KB(PDF 포함). LibreOffice 대체 경로(hwp 2건)도 동작
+  - 남음: 고아 렌디션 정리(삭제된 파일의 blob), 대용량 PDF 스트리밍
 - [ ] extract: HWPX·PPTX(노트 포함)·PDF 텍스트·제목 경로, OCR + 신뢰도
 - [ ] extract: 엑셀 시트·표 영역 분할 [P1]
 - [ ] index: Kiwi + BM25
