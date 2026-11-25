@@ -9,11 +9,11 @@
 secrets/
 
 # ── 보안: 자료·색인·캐시·로그는 저장소에 넣지 않는다 ──
-data/
-index/
-cache/
-logs/
-samples/
+/data/
+/index/
+/cache/
+/logs/
+/samples/
 *.db
 *.sqlite
 *.sqlite3
