@@ -1,0 +1,168 @@
+"""search 테스트: RRF, 용어 사전 확장, 로컬 검색(쪽 단위 묶기, 제목 결합, 필터, 발췌)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from tests.pdfmaker import FONT_PATH, make_text_pdf
+
+from satsat.domain.models import Glossary, Term
+from satsat.index import KoreanTokenizer, load_lexical
+from satsat.ingest import process_pending, sync
+from satsat.pipeline import make_handler
+from satsat.search import (
+    RELATED_WEIGHT,
+    SYNONYM_WEIGHT,
+    LocalSearchProvider,
+    QueryExpander,
+    SearchRequest,
+    rrf,
+)
+from satsat.security.keys import InMemoryKeyProvider
+from satsat.store.storage import Storage
+
+_KEY = InMemoryKeyProvider()
+
+# 합성 사전 (분야와 무관한 일반 용어)
+GLOSSARY = Glossary(
+    [
+        Term(
+            "정보보호관리체계",
+            synonyms=("보안관리체계",),
+            en=("information security management system",),
+            abbr=("ISMS",),
+            related=("위험평가",),
+        ),
+        Term("접근통제", synonyms=("접근 제어",), en=("access control",), abbr=("AC",)),
+        Term("정보보호", synonyms=("정보 보안",)),
+    ]
+)
+
+
+@pytest.fixture(scope="module")
+def tok() -> KoreanTokenizer:
+    return KoreanTokenizer()
+
+
+# ───────── RRF ─────────
+
+
+def test_rrf_rank_only_and_weights() -> None:
+    fused = dict(rrf([["a", "b", "c"], ["c", "a"]]))
+    assert fused["a"] == pytest.approx(1 / 61 + 1 / 62)
+    assert fused["c"] == pytest.approx(1 / 63 + 1 / 61)
+    assert fused["b"] == pytest.approx(1 / 62)
+    order = [k for k, _ in rrf([["a", "b"], ["b"]], weights=[1.0, 0.0])]
+    assert order == ["a", "b"]
+
+
+def test_rrf_duplicates_and_ties() -> None:
+    assert dict(rrf([["a", "a", "b"]]))["a"] == pytest.approx(1 / 61)
+    assert [k for k, _ in rrf([["x"], ["y"]])] == ["x", "y"]  # 동점은 먼저 나온 것
+    with pytest.raises(ValueError):
+        rrf([["a"]], weights=[1.0, 1.0])
+
+
+# ───────── 질의 확장 ─────────
+
+
+def test_expand_synonyms_and_related(tok) -> None:
+    q = QueryExpander(GLOSSARY, tok).expand("보안관리체계 인증 절차")
+    assert [m.canonical for m in q.matches] == ["정보보호관리체계"]
+    assert q.weights["인증"] == 1.0
+    assert q.weights["isms"] == SYNONYM_WEIGHT
+    assert q.weights["정보보호관리체계"] == SYNONYM_WEIGHT
+    assert q.weights["위험평가"] == RELATED_WEIGHT
+    assert "isms" in q.added and "인증" not in q.added
+
+
+def test_expand_weights_take_max_not_sum(tok) -> None:
+    q = QueryExpander(GLOSSARY, tok).expand("정보보호관리체계")
+    assert q.weights["정보보호관리체계"] == 1.0  # 원래 질의 토큰은 확장으로 낮아지지 않음
+    assert max(q.weights.values()) == 1.0
+
+
+def test_expand_ignores_spacing_and_prefers_longest(tok) -> None:
+    ex = QueryExpander(GLOSSARY, tok)
+    names = [m.canonical for m in ex.find_terms("정보보호 관리체계 도입")]
+    assert names == ["정보보호관리체계"]  # 안에 든 '정보보호'는 따로 잡지 않음
+    assert [m.canonical for m in ex.find_terms("정보보호 교육")] == ["정보보호"]
+
+
+def test_expand_ascii_needs_word_boundary(tok) -> None:
+    ex = QueryExpander(GLOSSARY, tok)
+    assert ex.find_terms("AC 정책") and ex.find_terms("isms 심사")
+    assert not ex.find_terms("ACME 장비")  # 'AC'가 다른 낱말 속에 있으면 아님
+    assert [m.canonical for m in ex.find_terms("Access  Control 설정")] == ["접근통제"]
+
+
+def test_empty_glossary_is_plain_query(tok) -> None:
+    q = QueryExpander(Glossary([]), tok).expand("접근 제어 정책")
+    assert not q.matches and set(q.weights.values()) == {1.0}
+
+
+# ───────── 로컬 검색 ─────────
+
+
+@pytest.fixture
+def provider(tmp_path: Path, tok):
+    if FONT_PATH is None:
+        pytest.skip("한글 글꼴 없음")
+    src = tmp_path / "원본"
+    src.mkdir()
+    make_text_pdf(
+        src / "보안 운영 지침.pdf",
+        [
+            [(16, "제1장 개요"), (10, "이 지침은 사내 전산 장비 운영 기준을 정한다.")],
+            [(16, "제2장 통제"), (10, "ISMS 인증을 위해 접근 제어 정책을 수립하고 점검한다.")],
+            [(16, "제3장 기록"), (10, "접근 기록은 일 년간 보관하며 분기마다 검토한다.")],
+        ],
+    )
+    make_text_pdf(src / "접근통제 가이드.pdf", [[(10, "계정 발급과 권한 회수 절차를 설명한다.")]])
+    make_text_pdf(src / "회의록.pdf", [[(10, "다음 회의 일정과 참석자를 정리하였다.")]])
+    storage = Storage(tmp_path / "data", _KEY, require_encrypted_workdir=False)
+    conn = storage.connect()
+    sync(conn, (src,))
+    assert process_pending(conn, make_handler(storage, conn, tokenizer=tok)).failed == 0
+    p = LocalSearchProvider(conn, load_lexical(conn, tok), GLOSSARY)
+    yield p
+    conn.close()
+
+
+def test_glossary_expansion_finds_page_with_other_spelling(provider) -> None:
+    hits = provider.search(SearchRequest("ISMS 접근통제"))
+    top = hits[0]
+    assert top.title == "보안 운영 지침" and top.page_no == 2
+    assert "접근 제어" in top.snippet
+    assert len(top.doc_id) == 64 and top.source_db == "local" and top.rank == 1
+    assert len(top.image_ids) == 2 and all(top.image_ids)
+    assert top.origin_ref.startswith("file:")
+    # 사전 없이도 원래 표기로는 찾는다
+    plain = provider.search(SearchRequest("접근 제어 정책", expand=False))
+    assert (plain[0].title, plain[0].page_no) == ("보안 운영 지침", 2)
+
+
+def test_title_match_surfaces_doc_without_body_match(provider) -> None:
+    hits = provider.search(SearchRequest("접근통제"))
+    titles = {h.title for h in hits}
+    assert "접근통제 가이드" in titles  # 본문엔 없고 파일 이름에만 있음
+    guide = next(h for h in hits if h.title == "접근통제 가이드")
+    assert guide.page_no == 1 and guide.snippet  # 본문 청크가 없으면 쪽 원문 발췌
+
+
+def test_results_are_pages_unique_and_ranked(provider) -> None:
+    hits = provider.search(SearchRequest("접근 기록 정책 점검", k=10))
+    keys = [(h.doc_id, h.page_no) for h in hits]
+    assert len(keys) == len(set(keys))
+    assert [h.rank for h in hits] == list(range(1, len(hits) + 1))
+    assert all(a.score >= b.score for a, b in zip(hits, hits[1:], strict=False))
+    assert "회의록" not in {h.title for h in hits}
+
+
+def test_doc_filter_and_empty_query(provider) -> None:
+    hits = provider.search(SearchRequest("접근통제"))
+    guide = next(h for h in hits if h.title == "접근통제 가이드").doc_id
+    only = provider.search(SearchRequest("접근 제어 정책", doc_ids=frozenset({guide})))
+    assert {h.doc_id for h in only} <= {guide}
+    assert provider.search(SearchRequest("의 을 를")) == []

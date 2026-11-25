@@ -1,0 +1,166 @@
+"""SearchProvider 인터페이스와 로컬 구현 (ARCHITECTURE 6절).
+
+로컬 검색 흐름:
+  질의 → 용어 사전 확장(가중 토큰) → 청크 BM25 · 파일 이름 BM25
+       → 쪽 단위 순위 두 개 → RRF → 상위 N쪽 → SearchHit
+
+- 청크 순위 → 쪽 순위: 그 쪽에서 가장 잘 맞은 청크의 순위.
+- 파일 이름 순위 → 쪽 순위: 이름이 맞은 문서의 상위 쪽(본문에서 잘 맞은 순,
+  없으면 1쪽)으로 편다.
+- 문서 ID는 내용 해시(sha256). 같은 내용의 사본은 하나로 본다.
+나중에 공용 DB provider가 생겨도 SearchRequest/SearchHit은 그대로 쓴다 (분산 검색 대비).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Protocol
+
+import sqlcipher3
+
+from satsat.domain.models import Glossary
+from satsat.index.lexical import LexicalIndex, document_titles
+from satsat.search.expand import QUERY_WEIGHT, ExpandedQuery, QueryExpander
+from satsat.search.rrf import rrf
+
+CANDIDATE_CHUNKS = 300  # BM25에서 가져올 청크 후보
+CANDIDATE_TITLES = 50
+TITLE_PAGES_PER_DOC = 3  # 파일 이름 순위에서 문서당 펼칠 쪽 수
+TITLE_WEIGHT = 1.0  # 파일 이름 순위의 RRF 가중치 (평가로 조정)
+SNIPPET_CHARS = 160
+
+
+@dataclass(frozen=True)
+class SearchRequest:
+    query: str
+    k: int = 10
+    doc_ids: frozenset[str] | None = None  # 이 문서들 안에서만 (필터)
+    expand: bool = True  # 용어 사전 확장
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    """개인·공용 DB 공통 응답 형식."""
+
+    doc_id: str
+    source_db: str
+    title: str
+    page_no: int
+    snippet: str
+    image_ids: tuple[str, ...]  # (페이지 이미지, 썸네일) — 추측 불가능한 저장소 ID
+    rank: int
+    score: float  # RRF 점수 (같은 검색 안에서만 의미 있음)
+    access_level: str = "internal"
+    origin_ref: str = ""  # 원본 추적용 (로컬: "file:<id>")
+    chunk_ids: tuple[int, ...] = field(default=())
+
+
+class SearchProvider(Protocol):
+    name: str
+
+    def search(self, req: SearchRequest) -> list[SearchHit]: ...
+
+
+def _snippet(text: str, weights: dict[str, float]) -> str:
+    """원래 질의 토큰이 처음 나오는 곳 주변, 없으면 확장 토큰, 없으면 앞부분."""
+    flat = " ".join(text.split())
+    low = flat.lower()
+    best = -1
+    for min_w in (QUERY_WEIGHT, 0.0):
+        positions = [
+            low.find(tok)
+            for tok, w in weights.items()
+            if w >= min_w and len(tok) >= 2 and low.find(tok) >= 0
+        ]
+        if positions:
+            best = min(positions)
+            break
+    start = max(0, best - SNIPPET_CHARS // 4) if best >= 0 else 0
+    end = start + SNIPPET_CHARS
+    return ("…" if start else "") + flat[start:end] + ("…" if end < len(flat) else "")
+
+
+class LocalSearchProvider:
+    name = "local"
+
+    def __init__(
+        self, conn: sqlcipher3.Connection, lexical: LexicalIndex, glossary: Glossary
+    ) -> None:
+        self.conn = conn
+        self.lexical = lexical
+        self.expander = QueryExpander(glossary, lexical.tokenizer)
+        self.titles = document_titles(conn)
+
+    def expand(self, query: str, *, use_glossary: bool = True) -> ExpandedQuery:
+        if use_glossary:
+            return self.expander.expand(query)
+        weights = dict.fromkeys(self.lexical.query_tokens(query), QUERY_WEIGHT)
+        return ExpandedQuery(query, weights, [])
+
+    def search(self, req: SearchRequest) -> list[SearchHit]:
+        q = self.expand(req.query, use_glossary=req.expand)
+        if not q.weights:
+            return []
+        shas = set(req.doc_ids) if req.doc_ids is not None else None
+        chunk_hits = self.lexical.search_chunks(q.weights, CANDIDATE_CHUNKS, shas)
+        title_hits = self.lexical.search_titles(q.weights, CANDIDATE_TITLES, shas)
+
+        # 쪽 순위 (본문)
+        page_rank: list[tuple[str, int]] = []
+        page_chunks: dict[tuple[str, int], list[int]] = {}
+        doc_pages: dict[str, list[int]] = {}
+        for h in chunk_hits:
+            key = (h.sha256, h.page_no)
+            if key not in page_chunks:
+                page_chunks[key] = []
+                page_rank.append(key)
+                doc_pages.setdefault(h.sha256, []).append(h.page_no)
+            page_chunks[key].append(h.chunk_id)
+
+        # 쪽 순위 (파일 이름)
+        title_rank: list[tuple[str, int]] = []
+        for t in title_hits:
+            pages = doc_pages.get(t.sha256) or [1]
+            title_rank.extend((t.sha256, p) for p in pages[:TITLE_PAGES_PER_DOC])
+
+        fused = rrf([page_rank, title_rank], weights=[1.0, TITLE_WEIGHT])[: req.k]
+        return [
+            self._hit(sha, page_no, rank, score, page_chunks.get((sha, page_no), []), q)
+            for rank, ((sha, page_no), score) in enumerate(fused, 1)
+        ]
+
+    def _hit(
+        self,
+        sha: str,
+        page_no: int,
+        rank: int,
+        score: float,
+        chunk_ids: list[int],
+        q: ExpandedQuery,
+    ) -> SearchHit:
+        if chunk_ids:
+            row = self.conn.execute(
+                "SELECT text FROM chunks WHERE id=?", (chunk_ids[0],)
+            ).fetchone()
+        else:
+            row = self.conn.execute(
+                "SELECT text FROM page_texts WHERE sha256=? AND page_no=?", (sha, page_no)
+            ).fetchone()
+        page = self.conn.execute(
+            "SELECT image_id, thumb_id FROM pages WHERE sha256=? AND page_no=?", (sha, page_no)
+        ).fetchone()
+        file_id = self.conn.execute(
+            "SELECT MIN(id) FROM files WHERE sha256=? AND status='done'", (sha,)
+        ).fetchone()[0]
+        return SearchHit(
+            doc_id=sha,
+            source_db=self.name,
+            title=self.titles.get(sha, ""),
+            page_no=page_no,
+            snippet=_snippet(row[0], q.weights) if row else "",
+            image_ids=tuple(page) if page else (),
+            rank=rank,
+            score=score,
+            origin_ref=f"file:{file_id}" if file_id is not None else "",
+            chunk_ids=tuple(chunk_ids),
+        )

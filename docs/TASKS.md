@@ -81,7 +81,11 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 의존성(승인): kiwipiepy (LGPL-3.0, 기관 배포 전 라이선스 확인)
 - [ ] 모델 어댑터: Embedder / ChatModel (local 구현, openai·anthropic 비활성 스텁)
 - [ ] index: 텍스트 임베딩 (모델 후보 2~3개 비교)
-- [ ] search: SearchProvider(local), 용어 사전 확장, RRF
+- [x] search: SearchProvider(local), 용어 사전 확장, RRF (2026-11-25, D-17)
+  - `QueryExpander`: 사전 표기 찾기(공백 무시, 영문 낱말 경계, 긴 표기 우선) → 같은 뜻 0.6·관련어 0.3 가중 토큰(최댓값)
+  - `rrf()`: 순위만 사용, 목록별 가중치 · `LocalSearchProvider`: 본문 쪽 순위 + 파일 이름 순위 → RRF → `SearchHit`(쪽·발췌·이미지 ID)
+  - 테스트 11개: 다른 표기로 쪽 찾기, 파일 이름만 맞은 문서, 쪽 중복 없음, 문서 필터, 영문 약어 오탐 방지
+  - 운영 명령 `python -m satsat.cli index|status` (전체 색인 실행·재개, 숫자만 출력)
 - [ ] `eval/run_eval.py` 작성, 실험표 기록
 - [ ] 외부 소스 인터페이스 + `fire-investigation` 팩의 리콜 API 동기화·로컬 매칭
 - [ ] web: 최소 검색 화면 + 원본 페이지 보기 (로그인 포함)
