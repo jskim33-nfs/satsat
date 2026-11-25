@@ -49,8 +49,12 @@ def ensure_schema(conn: sqlcipher3.Connection) -> None:
     conn.executescript(SCHEMA)
 
 
-def _chunk_sig(ids: Iterable[int]) -> str:
-    return hashlib.sha256(",".join(map(str, ids)).encode()).hexdigest()[:16]
+def _chunk_sig(rows: Iterable[tuple[int, str, str]]) -> str:
+    """청크 구성 서명: id + 제목 경로 + 본문 (SQLite는 지운 id를 재사용 → id만으로는 부족)."""
+    h = hashlib.sha256()
+    for cid, heading, text in rows:
+        h.update(f"{cid}\x1f{heading}\x1f{text}\x1e".encode())
+    return h.hexdigest()[:16]
 
 
 def _pack(ids: np.ndarray, vecs: np.ndarray) -> bytes:
@@ -93,7 +97,7 @@ def update_vectors(
             "SELECT id, heading_path, text FROM chunks WHERE sha256=? ORDER BY id", (s,)
         ).fetchall()
         prev = existing.get(s)
-        if prev and prev[0] == embedder.version and prev[1] == _chunk_sig(r[0] for r in rows):
+        if prev and prev[0] == embedder.version and prev[1] == _chunk_sig(rows):
             continue
         todo.append((s, rows))
 
@@ -103,7 +107,7 @@ def update_vectors(
             break
         ids = np.array([r[0] for r in rows], dtype=np.int64)
         vecs = embedder.embed_documents([chunk_index_text(r[1], r[2]) for r in rows])
-        sig = _chunk_sig(ids.tolist())
+        sig = _chunk_sig(rows)
         blob_id = storage.blobs.put_named(
             BLOB_NAMESPACE, f"{key}:{embedder.version}:{s}:{sig}", _pack(ids, vecs)
         )

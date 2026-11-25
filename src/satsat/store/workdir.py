@@ -64,7 +64,8 @@ def plaintext_workdir(
             "평문 작업 폴더가 디스크 암호화(EFS/BitLocker) 영역이 아닙니다. "
             "`cipher /e <폴더>`로 암호화하거나 설정을 확인하세요."
         )
-    path = base / f"{_PREFIX}{purpose}-{secrets.token_hex(8)}"
+    # 이름에 소유 프로세스 ID — 다른 프로세스의 cleanup_stale이 쓰는 중인 폴더를 지우지 않게
+    path = base / f"{_PREFIX}{purpose}-p{os.getpid()}-{secrets.token_hex(8)}"
     path.mkdir()
     try:
         yield path
@@ -72,13 +73,55 @@ def plaintext_workdir(
         _remove_tree(path)
 
 
+_PID_RE = re.compile(r"-p(\d+)-[0-9a-f]{16}$")
+LEGACY_STALE_SECONDS = 6 * 3600  # 프로세스 ID가 없는 옛 형식 폴더는 이만큼 지난 것만
+
+
+def pid_alive(pid: int) -> bool:
+    """프로세스가 살아 있는지 (Windows: OpenProcess + 종료 코드)."""
+    if pid == os.getpid():
+        return True
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.GetLastError() == 5  # 접근 거부 = 살아 있는 다른 계정 프로세스
+    try:
+        code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True
+        return code.value == 259  # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def cleanup_stale(base: Path) -> int:
-    """비정상 종료로 남은 작업 폴더를 지운다. 지운 개수를 돌려준다."""
+    """비정상 종료로 남은 작업 폴더를 지운다. 살아 있는 프로세스의 폴더는 건드리지 않는다."""
     if not base.exists():
         return 0
     removed = 0
+    now = time.time()
     for child in base.iterdir():
-        if child.is_dir() and child.name.startswith(_PREFIX):
+        if not (child.is_dir() and child.name.startswith(_PREFIX)):
+            continue
+        m = _PID_RE.search(child.name)
+        if m:
+            if pid_alive(int(m.group(1))):
+                continue
+        elif now - child.stat().st_mtime < LEGACY_STALE_SECONDS:
+            continue
+        try:
             _remove_tree(child)
-            removed += 1
+        except OSError:
+            continue  # 아직 누가 쥐고 있으면 다음 기회에
+        removed += 1
     return removed

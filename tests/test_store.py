@@ -217,13 +217,37 @@ def test_workdir_rejects_bad_purpose(tmp_path: Path) -> None:
 
 
 def test_cleanup_stale_removes_leftovers(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    import sys
+
     base = tmp_path / "work"
-    (base / "job-convert-deadbeef").mkdir(parents=True)
-    (base / "job-convert-deadbeef" / "left.pdf").write_bytes(b"%PDF")
+    # 끝난 프로세스의 폴더 → 지움
+    done = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
+                          capture_output=True, text=True, check=True)  # fmt: skip
+    dead = base / f"job-convert-p{done.stdout.strip()}-{'0' * 16}"
+    dead.mkdir(parents=True)
+    (dead / "left.pdf").write_bytes(b"%PDF")
+    # 살아 있는 프로세스(나)의 폴더 → 남김 (다른 프로세스가 쓰는 중인 작업 폴더 보호)
+    live = base / f"job-convert-p{os.getpid()}-{'1' * 16}"
+    live.mkdir()
+    # 프로세스 ID 없는 옛 형식: 오래된 것만 지움
+    old, recent = base / "job-convert-deadbeef", base / "job-convert-cafebabe"
+    old.mkdir()
+    recent.mkdir()
+    os.utime(old, (0, 0))
     (base / "keep-me").mkdir()
-    assert cleanup_stale(base) == 1
-    assert not (base / "job-convert-deadbeef").exists()
-    assert (base / "keep-me").exists()
+    assert cleanup_stale(base) == 2
+    assert not dead.exists() and not old.exists()
+    assert live.exists() and recent.exists() and (base / "keep-me").exists()
+
+
+def test_workdir_name_has_owner_pid(tmp_path: Path) -> None:
+    import os
+
+    with plaintext_workdir(tmp_path, "ocr", require_encrypted=False) as wd:
+        assert f"-p{os.getpid()}-" in wd.name
+        assert cleanup_stale(tmp_path) == 0 and wd.exists()
 
 
 # ───────── 실제 자격 증명 관리자 (선택 실행) ─────────

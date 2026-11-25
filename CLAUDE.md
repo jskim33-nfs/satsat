@@ -57,4 +57,7 @@
 - COM 객체 참조를 `Quit()` 뒤까지 들고 있으면 해제 시 `0x80010108`(RPC_E_DISCONNECTED) → Quit 전에 `del`
 - `with conn:` 블록 안에서 예외를 던지면 그 블록의 쓰기(실패 기록·감사 로그)가 롤백된다 → 기록은 커밋한 뒤 블록 밖에서 예외
 - Windows는 일부 포트 범위를 예약해 둔다(예: 8765 → `WinError 10013`). 웹은 기본 8000 사용, `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인
+- bash에서 `python - <<EOF`로 넘긴 스크립트는 cp949로 읽혀 한글 문자열 비교가 조용히 실패한다 → 한글이 든 수정은 Edit 도구, 아니면 `PYTHONUTF8=1`
+- 여러 프로세스(색인·웹·평가)가 같은 데이터 폴더를 연다 → 공유 자원 정리(작업 폴더 등)는 소유 프로세스가 살아 있는지 확인하고 지울 것
+- SQLite는 지운 행의 id를 재사용한다 → "바뀌었나" 판단을 id 목록만으로 하지 말고 내용까지 해시
 - `.gitignore`의 `index/` 같은 폴더 규칙은 모든 깊이에 걸린다(`src/satsat/index/`까지 무시됨) → 루트 폴더는 `/index/`처럼 앞에 `/`. 커밋 후 `git ls-files`로 확인 

@@ -82,7 +82,12 @@ def test_reextract_changes_signature(env) -> None:
     sha = conn.execute("SELECT sha256 FROM chunks LIMIT 1").fetchone()[0]
     conn.execute("DELETE FROM extractions WHERE sha256=?", (sha,))
     conn.commit()
-    extract_job(storage, conn, sha)  # 청크 id가 바뀐다
+    extract_job(storage, conn, sha)  # 같은 내용으로 재추출 (id는 바뀌거나 재사용될 수 있음)
+    assert update_vectors(storage, conn, emb, KEY) <= 1
+    assert update_vectors(storage, conn, emb, KEY) == 0
+    # id는 그대로인데 본문이 바뀌면(삭제된 id 재사용) 반드시 다시 임베딩
+    conn.execute("UPDATE chunks SET text = text || ' 추가' WHERE sha256=?", (sha,))
+    conn.commit()
     assert update_vectors(storage, conn, emb, KEY) == 1
 
 
