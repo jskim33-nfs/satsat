@@ -72,7 +72,13 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 실제 샘플 스모크 29건: 실패 0, hwp 제목 경로 문서당 1.3 → 5~9개(번호 규칙 추가 후), pptx 이미지 슬라이드 23쪽 OCR 대상
 - [ ] extract: OCR + 신뢰도 (한국어 OCR 후보 비교 → 의존성 승인 후)
 - [ ] extract: 엑셀 시트·표 영역 분할 [P1]
-- [ ] index: Kiwi + BM25
+- [x] index: Kiwi + BM25 (2026-11-25, D-16)
+  - `KoreanTokenizer`: 내용 형태소 + 원문에서 붙어 있는 명사의 복합어 조각(띄어쓰기 차이 흡수), 용어 사전 미사용(분야 독립)
+  - `Bm25Index`(순수 Python, 가중 질의·문서 필터, OR 검색) · 청크 색인(제목 경로+본문) + 파일 이름 색인 분리
+  - 토큰은 암호화 DB에 캐시(분석기 버전 기록, 청크 삭제 시 함께 삭제), 살아 있는 문서만 색인, `index_info` 기록
+  - 테스트 12개: 참조 구현과 점수 일치, AND 아님, 증분 분석(새 파일 청크만), 삭제 문서 제외
+  - 스모크(실제 41건·1,293청크): 분석 186k자/초, 색인 생성 0.03초, 검색 중앙값 0.3ms
+  - 의존성(승인): kiwipiepy (LGPL-3.0, 기관 배포 전 라이선스 확인)
 - [ ] 모델 어댑터: Embedder / ChatModel (local 구현, openai·anthropic 비활성 스텁)
 - [ ] index: 텍스트 임베딩 (모델 후보 2~3개 비교)
 - [ ] search: SearchProvider(local), 용어 사전 확장, RRF

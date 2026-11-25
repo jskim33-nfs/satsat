@@ -13,6 +13,7 @@ dependencies = [
     "pypdfium2>=4.30",
     "pyyaml>=6.0",
     "pillow>=11",
+    "kiwipiepy>=0.25",
     "pywin32>=306; sys_platform == 'win32'",
 ]
 
