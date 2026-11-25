@@ -126,6 +126,15 @@
 - 후보 점수(모델 개발사 보고, MTEB 한국어 검색 nDCG@10): KURE-v3 0.803 > Qwen3-Embedding-4B 0.774 > KURE-v1 0.762 > bge-m3 0.751. KURE-v3는 Ollama 판이 없어 2단계(torch·sentence-transformers 승인 후)에서 비교.
 - 상태: 서버·저장 방식 확정, 모델 선택은 평가 후
 
+**D-19 | 2026-11-25 | 웹: FastAPI + 자체 세션, 정적 HTML/JS**
+- 의존성(승인): fastapi(MIT)·uvicorn(BSD-3)·argon2-cffi(MIT), 개발용 httpx(BSD-3). Jinja2·python-multipart·세션 라이브러리는 쓰지 않는다(정적 화면 + JSON 로그인).
+- 기본 거부를 미들웨어에서: 경로를 새로 추가해도 자동으로 로그인 필요. 자동 테스트가 앱의 모든 경로를 훑는다(PRD 10).
+- 세션 토큰은 DB에 해시만, 쿠키 HttpOnly·Secure·SameSite=Strict + 상태 변경 요청에 사용자 정의 헤더(교차 사이트에서 보낼 수 없음)로 CSRF 차단.
+- 이미지 ID는 저장소 HMAC ID(추측 불가) + 세션 확인 + "등록된 페이지 이미지·썸네일인지" 확인. 변환 PDF·사이드카는 웹으로 못 연다.
+- DB 연결 하나를 잠금으로 공유(사용자 1~2명). 다중 사용자 최적화는 범위 밖(PRD 7절).
+- HTTPS: 지금은 127.0.0.1에서만. 외부 공개 시 Caddy(TLS 종료) — 그때 X-Forwarded-For 신뢰 범위를 프록시로 한정.
+- 상태: 확정
+
 ## 미결정
 
 | Q | 내용 | 후보 |

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>샅샅 — 검색</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">샅샅</a>
+  <form id="search-form" class="search">
+    <input id="q" type="search" placeholder="찾고 싶은 내용을 자연어로 적어 보세요" maxlength="300" required autofocus>
+    <select id="mode" title="검색 방식">
+      <option value="hybrid">키워드 + 의미</option>
+      <option value="keyword">키워드만</option>
+    </select>
+    <button type="submit">검색</button>
+  </form>
+  <div class="status">
+    <span id="ext-status" class="badge"></span>
+    <span id="user"></span>
+    <button id="logout" class="link">로그아웃</button>
+  </div>
+</header>
+<main class="results-wrap">
+  <p id="summary" class="summary"></p>
+  <ol id="results" class="results"></ol>
+</main>
+<template id="hit-tpl">
+  <li class="hit">
+    <a class="thumb-link"><img class="thumb" alt="페이지 미리보기" loading="lazy"></a>
+    <div class="hit-body">
+      <a class="hit-title"></a>
+      <div class="hit-meta"></div>
+      <p class="snippet"></p>
+    </div>
+  </li>
+</template>
+<script src="/static/common.js"></script>
+<script src="/static/search.js"></script>
+</body>
+</html>

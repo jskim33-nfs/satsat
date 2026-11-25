@@ -53,8 +53,8 @@
 | 영역 | 선택 | 상태 |
 |---|---|---|
 | 언어 | Python 3.11+ | [확정] |
-| 웹 백엔드 | FastAPI | [권장] |
-| 웹 프론트 | 초기엔 단순한 HTML/JS(또는 경량 프레임워크), 복잡해지면 React | [권장] |
+| 웹 백엔드 | FastAPI + uvicorn, 세션·계정은 자체 구현(argon2id, 암호화 DB) | [확정] D-19 |
+| 웹 프론트 | 정적 HTML/JS (빌드 도구·CDN 없음, CSP 같은 출처만), 복잡해지면 React | [확정] D-19 |
 | 문서 → PDF | HWP: 한글 자동화 / PPT: PowerPoint 자동화 (기본) · LibreOffice headless + H2Orestart(대체) | [확정] D-12 |
 | PDF 렌더링·텍스트 | pypdfium2 (D-11, PyMuPDF는 AGPL이라 제외) | [확정] |
 | 구조 추출 | Docling, python-pptx, HWPX XML 파서, openpyxl/xlrd | [권장] |

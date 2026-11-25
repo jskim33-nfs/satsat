@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>샅샅 — 로그인</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="login-body">
+<main class="login-box">
+  <h1>샅샅</h1>
+  <p class="sub">비정형 자료 검색</p>
+  <form id="login-form" autocomplete="on">
+    <label>계정 <input id="username" name="username" autocomplete="username" required maxlength="64"></label>
+    <label>비밀번호 <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <button type="submit">로그인</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+  <p class="note">사전에 발급된 계정으로만 접속할 수 있습니다.</p>
+</main>
+<script src="/static/login.js"></script>
+</body>
+</html>

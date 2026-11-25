@@ -42,6 +42,7 @@ class Settings:
     domain_pack: str = "_template"
     external_models_enabled: bool = False
     domains_dir: Path = REPO_ROOT / "domains"
+    embedder: str = ""  # 벡터 검색에 쓸 임베딩 키 (비우면 키워드 검색만)
 
     def __post_init__(self) -> None:
         data_dir = self.data_dir.resolve()
@@ -78,4 +79,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             env.get("SATSAT_EXTERNAL_MODELS_ENABLED", "false"),
         ),
         domains_dir=Path(env.get("SATSAT_DOMAINS_DIR") or REPO_ROOT / "domains"),
+        embedder=env.get("SATSAT_EMBEDDER", "").strip(),
     )

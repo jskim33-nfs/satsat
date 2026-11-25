@@ -1,0 +1,295 @@
+"""웹 서비스 (FastAPI). 실행: `python -m satsat.cli serve` (또는 uvicorn satsat.web.app:app).
+
+보안 (SECURITY.md 3절):
+- 기본 거부: 로그인 화면·로그인 API·정적 파일 외 모든 경로는 세션 필요
+  (미들웨어 — 새 경로도 자동 보호).
+- 세션 쿠키 HttpOnly·Secure·SameSite=Strict. 상태를 바꾸는 요청은 X-Satsat 헤더 필수(CSRF).
+- 원본 파일 다운로드 경로 없음. 이미지는 등록된 페이지 이미지·썸네일만, 메모리에서 복호화해 보낸다.
+- API 문서(/docs, /openapi.json) 비활성. 응답은 캐시 금지, CSP는 같은 출처만.
+- 감사 로그(로그인·검색·열람)는 암호화 DB에. 애플리케이션 로그에 원문을 남기지 않는다.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import sqlcipher3
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from satsat.config import Settings
+from satsat.search.provider import LocalSearchProvider, SearchRequest
+from satsat.security import auth
+from satsat.store.blobs import is_valid_blob_id
+from satsat.store.storage import Storage
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+COOKIE = "satsat_session"
+CSRF_HEADER = "x-satsat"
+PUBLIC_PATHS = {"/login", "/api/login"}
+_SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self'; script-src 'self'; style-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+    "Strict-Transport-Security": "max-age=31536000",
+}
+RATE_LIMITS = {"search": 60, "image": 300, "page": 120}
+
+
+@dataclass
+class AppContext:
+    settings: Settings
+    storage: Storage
+    conn: sqlcipher3.Connection
+    provider: LocalSearchProvider
+    lock: threading.RLock = field(default_factory=threading.RLock)
+    limiter: auth.RateLimiter = field(default_factory=lambda: auth.RateLimiter(RATE_LIMITS))
+
+
+class LoginBody(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+def _ip(request: Request) -> str:
+    # 리버스 프록시(Caddy) 도입 시 그 프록시의 X-Forwarded-For만 신뢰하도록 바꾼다
+    return request.client.host if request.client else "unknown"
+
+
+def _is_public(path: str) -> bool:
+    return path in PUBLIC_PATHS or path.startswith("/static/")
+
+
+def create_app(ctx: AppContext) -> FastAPI:
+    app = FastAPI(title="샅샅", docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    with ctx.lock:
+        auth.ensure_schema(ctx.conn)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next: Any) -> Response:
+        path = request.url.path
+        if request.method not in ("GET", "HEAD") and request.headers.get(CSRF_HEADER) != "1":
+            resp: Response = JSONResponse({"detail": "잘못된 요청입니다."}, status_code=403)
+        elif _is_public(path):
+            resp = await call_next(request)
+        else:
+            with ctx.lock:
+                session = auth.get_session(ctx.conn, request.cookies.get(COOKIE))
+            if session is None:
+                if path.startswith(("/api/", "/img/")):
+                    resp = JSONResponse({"detail": "로그인이 필요합니다."}, status_code=401)
+                else:
+                    resp = RedirectResponse("/login", status_code=303)
+            else:
+                request.state.session = session
+                resp = await call_next(request)
+        for k, v in SECURITY_HEADERS.items():
+            resp.headers.setdefault(k, v)
+        return resp
+
+    def session_of(request: Request) -> auth.Session:
+        return request.state.session
+
+    def limit(request: Request, kind: str) -> None:
+        if not ctx.limiter.allow(session_of(request).username, kind):
+            raise HTTPException(429, "요청이 너무 많습니다. 잠시 뒤에 다시 시도하세요.")
+
+    # ───────── 화면 ─────────
+
+    @app.get("/login", include_in_schema=False)
+    def login_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "login.html")
+
+    @app.get("/", include_in_schema=False)
+    def index_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/view", include_in_schema=False)
+    def view_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "view.html")
+
+    # ───────── 인증 ─────────
+
+    @app.post("/api/login")
+    def api_login(body: LoginBody, request: Request) -> JSONResponse:
+        with ctx.lock:
+            try:
+                token, session = auth.login(ctx.conn, body.username, body.password, _ip(request))
+            except auth.AuthError as e:
+                code = 429 if isinstance(e, auth.LockedError) else 401
+                return JSONResponse({"detail": str(e)}, status_code=code)
+        resp = JSONResponse({"username": session.username})
+        resp.set_cookie(
+            COOKIE, token, max_age=auth.ABSOLUTE_TIMEOUT, httponly=True, secure=True,
+            samesite="strict", path="/",
+        )  # fmt: skip
+        return resp
+
+    @app.post("/api/logout")
+    def api_logout(request: Request) -> JSONResponse:
+        s = session_of(request)
+        with ctx.lock:
+            auth.logout(ctx.conn, s)
+            auth.audit(ctx.conn, s.username, "logout", None, _ip(request))
+        resp = JSONResponse({"ok": True})
+        resp.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+        return resp
+
+    @app.get("/api/me")
+    def api_me(request: Request) -> dict:
+        s = session_of(request)
+        p = ctx.provider
+        return {
+            "username": s.username,
+            "is_admin": s.is_admin,
+            "external_models_enabled": ctx.settings.external_models_enabled,
+            "domain_pack": ctx.settings.domain_pack,
+            "documents": len(p.titles),
+            "vectors": p.vectors.model_id if p.vectors is not None else None,
+        }
+
+    # ───────── 검색·열람 ─────────
+
+    @app.get("/api/search")
+    def api_search(
+        request: Request,
+        q: str = Query(min_length=1, max_length=300),
+        k: int = Query(20, ge=1, le=50),
+        mode: str = Query("hybrid", pattern="^(hybrid|keyword)$"),
+    ) -> dict:
+        s = session_of(request)
+        limit(request, "search")
+        req = SearchRequest(q, k=k, vectors=mode == "hybrid")
+        with ctx.lock:
+            expanded = ctx.provider.expand(q)
+            hits = ctx.provider.search(req)
+            auth.audit(ctx.conn, s.username, "search", q, _ip(request))
+        return {
+            "query": q,
+            "mode": mode,
+            "expanded_terms": sorted({m.canonical for m in expanded.matches}),
+            "hits": [
+                {
+                    "rank": h.rank,
+                    "doc_id": h.doc_id,
+                    "title": h.title,
+                    "page_no": h.page_no,
+                    "snippet": h.snippet,
+                    "thumb": f"/img/{h.image_ids[1]}" if len(h.image_ids) > 1 else None,
+                }
+                for h in hits
+            ],
+        }
+
+    @app.get("/api/page/{doc_id}/{page_no}")
+    def api_page(request: Request, doc_id: str, page_no: int) -> dict:
+        s = session_of(request)
+        limit(request, "page")
+        if not _SHA_RE.fullmatch(doc_id) or page_no < 1:
+            raise HTTPException(404, "없는 페이지입니다.")
+        with ctx.lock:
+            live = ctx.conn.execute(
+                "SELECT 1 FROM files WHERE sha256=? AND status='done' LIMIT 1", (doc_id,)
+            ).fetchone()
+            page = ctx.conn.execute(
+                "SELECT image_id, width, height FROM pages WHERE sha256=? AND page_no=?",
+                (doc_id, page_no),
+            ).fetchone()
+            if not live or not page:
+                raise HTTPException(404, "없는 페이지입니다.")
+            count = ctx.conn.execute(
+                "SELECT page_count FROM renditions WHERE sha256=?", (doc_id,)
+            ).fetchone()[0]
+            text = ctx.conn.execute(
+                "SELECT text, notes FROM page_texts WHERE sha256=? AND page_no=?",
+                (doc_id, page_no),
+            ).fetchone()
+            auth.audit(ctx.conn, s.username, "view", f"{doc_id}:{page_no}", _ip(request))
+        return {
+            "doc_id": doc_id,
+            "title": ctx.provider.titles.get(doc_id, ""),
+            "page_no": page_no,
+            "page_count": count,
+            "image": f"/img/{page[0]}",
+            "width": page[1],
+            "height": page[2],
+            "text": text[0] if text else "",
+            "notes": (text[1] or "") if text else "",
+            "prev": page_no - 1 if page_no > 1 else None,
+            "next": page_no + 1 if page_no < count else None,
+        }
+
+    @app.get("/img/{image_id}")
+    def img(request: Request, image_id: str) -> Response:
+        limit(request, "image")
+        if not is_valid_blob_id(image_id):
+            raise HTTPException(404, "없는 이미지입니다.")
+        with ctx.lock:
+            # 등록된 페이지 이미지·썸네일만 (PDF·원본 등 다른 저장물은 이 경로로 못 연다)
+            ok = ctx.conn.execute(
+                "SELECT 1 FROM pages p JOIN files f ON f.sha256 = p.sha256 AND f.status='done' "
+                "WHERE p.image_id=? OR p.thumb_id=? LIMIT 1",
+                (image_id, image_id),
+            ).fetchone()
+        if not ok:
+            raise HTTPException(404, "없는 이미지입니다.")
+        return Response(ctx.storage.blobs.get(image_id), media_type="image/webp")
+
+    # ───────── 관리 ─────────
+
+    @app.get("/api/admin/status")
+    def admin_status(request: Request) -> dict:
+        s = session_of(request)
+        if not s.is_admin:
+            raise HTTPException(403, "관리자만 볼 수 있습니다.")
+        with ctx.lock:
+            by_status = dict(
+                ctx.conn.execute("SELECT status, COUNT(*) FROM files GROUP BY status").fetchall()
+            )
+            auth.audit(ctx.conn, s.username, "admin", "status", _ip(request))
+        return {"files": by_status}
+
+    return app
+
+
+def build_context(settings: Settings, storage: Storage) -> AppContext:
+    """색인을 메모리에 올린다 (BM25, 설정에 임베딩 키가 있으면 벡터도)."""
+    from satsat.domain import load_pack
+    from satsat.index import KoreanTokenizer, load_lexical
+    from satsat.index.vectors import load_vectors
+    from satsat.models import make_embedder
+
+    conn = storage.connect()
+    pack = load_pack(settings.domains_dir, settings.domain_pack)
+    lexical = load_lexical(conn, KoreanTokenizer())
+    vectors = embedder = None
+    if settings.embedder:
+        embedder = make_embedder(settings.embedder)
+        vectors = load_vectors(storage, conn, settings.embedder, embedder)
+    provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=embedder)
+    return AppContext(settings, storage, conn, provider)
+
+
+def __getattr__(name: str) -> Any:
+    """`uvicorn satsat.web.app:app` 용: 처음 참조할 때 환경 변수 설정으로 앱을 만든다."""
+    if name == "app":
+        from satsat.cli import open_storage
+        from satsat.config import load_settings
+
+        settings = load_settings()
+        return create_app(build_context(settings, open_storage(settings)))
+    raise AttributeError(name)

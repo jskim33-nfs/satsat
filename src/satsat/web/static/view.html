@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>샅샅 — 원본 확인</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">샅샅</a>
+  <div class="view-title"><span id="doc-title"></span> <span id="page-label" class="hit-meta"></span></div>
+  <div class="status">
+    <span id="ext-status" class="badge"></span>
+    <span id="user"></span>
+    <button id="logout" class="link">로그아웃</button>
+  </div>
+</header>
+<main class="viewer">
+  <section class="page-pane">
+    <div class="page-tools">
+      <button id="prev">◀ 앞 쪽</button>
+      <button id="next">다음 쪽 ▶</button>
+      <button id="zoom-out">－</button>
+      <span id="zoom-label">100%</span>
+      <button id="zoom-in">＋</button>
+      <button id="back">검색 결과로</button>
+    </div>
+    <div class="page-scroll"><img id="page-img" alt="페이지 이미지"></div>
+  </section>
+  <aside class="text-pane">
+    <h2>이 쪽의 텍스트 <small>(원문 추출)</small></h2>
+    <pre id="page-text"></pre>
+    <div id="notes-box" hidden>
+      <h2>발표자 노트</h2>
+      <pre id="page-notes"></pre>
+    </div>
+  </aside>
+</main>
+<script src="/static/common.js"></script>
+<script src="/static/view.js"></script>
+</body>
+</html>

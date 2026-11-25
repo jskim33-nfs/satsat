@@ -99,7 +99,14 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 문서 R@5 · 쪽 R@5 · MRR@10 전체·유형별, 구성 `default`/`bm25` 비교, 결과에는 id·숫자만
   - 테스트 13개
 - [ ] 외부 소스 인터페이스 + `fire-investigation` 팩의 리콜 API 동기화·로컬 매칭
-- [ ] web: 최소 검색 화면 + 원본 페이지 보기 (로그인 포함)
+- [x] web: 최소 검색 화면 + 원본 페이지 보기 (로그인 포함) (2026-11-25, D-19)
+  - 기본 거부 미들웨어(로그인 화면·로그인 API·정적 파일만 공개), 세션 쿠키 HttpOnly·Secure·SameSite=Strict, 상태 변경 요청 X-Satsat 헤더(CSRF)
+  - 계정 `cli user add|passwd|disable|enable|list` (argon2id, 12자 이상), 유휴 30분·최대 8시간, 계정·IP 5회 실패 시 15분 잠금
+  - 검색(키워드+의미 / 키워드만, 용어 사전 확장 표시), 원본 확인(페이지 이미지·확대·앞뒤 쪽·쪽 텍스트·발표자 노트), 외부 모델 꺼짐 표시
+  - 이미지는 등록된 페이지 이미지·썸네일만 메모리 복호화(변환 PDF 등 다른 저장물 불가), 원본 다운로드 경로 없음, 속도 제한, 감사 로그(로그인·검색·열람)
+  - `cli serve`: 기본 127.0.0.1, 외부 주소는 TLS 인증서 필수, 콘솔 접속 기록 끔
+  - 테스트 16개: 모든 경로 비로그인 차단(PRD 완료 기준 10), 잠금, 세션 만료, CSRF, PDF ID로 이미지 요청 거부, 감사 로그
+  - 의존성(승인): fastapi·uvicorn·argon2-cffi, 개발용 httpx (fastapi가 opentelemetry-api를 함께 설치 — 내보내기 없음)
 
 **Week 1 완료 조건:** PRD 완료 기준 1·3·4·7·8·10 통과, 평가셋에서 기준선보다 Recall@5 상승
 

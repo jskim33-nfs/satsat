@@ -37,6 +37,10 @@ def _settings(args: argparse.Namespace) -> Settings:
         env["SATSAT_DATA_DIR"] = str(args.data_dir)
     if args.source:
         env["SATSAT_SOURCE_DIRS"] = os.pathsep.join(str(p) for p in args.source)
+    if getattr(args, "embedder", None):
+        env["SATSAT_EMBEDDER"] = args.embedder
+    if getattr(args, "pack", None):
+        env["SATSAT_DOMAIN_PACK"] = args.pack
     return load_settings(env)
 
 
@@ -174,6 +178,67 @@ def _count(conn: sqlcipher3.Connection, table: str) -> int:
     return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] if exists else 0
 
 
+def _ask_password() -> str:
+    import getpass
+
+    first = getpass.getpass("비밀번호(12자 이상): ")
+    if first != getpass.getpass("한 번 더 입력: "):
+        sys.exit("비밀번호가 서로 다릅니다.")
+    return first
+
+
+def cmd_user(st: Storage, args: argparse.Namespace) -> None:
+    from satsat.security import auth
+
+    conn = st.connect()
+    auth.ensure_schema(conn)
+    try:
+        if args.user_cmd == "add":
+            auth.add_user(conn, args.name, _ask_password(), admin=args.admin)
+            print(f"계정을 만들었습니다{' (관리자)' if args.admin else ''}.")
+        elif args.user_cmd == "passwd":
+            auth.set_password(conn, args.name, _ask_password())
+            print("비밀번호를 바꿨습니다. 기존 로그인은 끊겼습니다.")
+        elif args.user_cmd in ("disable", "enable"):
+            auth.set_disabled(conn, args.name, args.user_cmd == "disable")
+            print("바꿨습니다.")
+        else:
+            for name, admin, disabled in conn.execute(
+                "SELECT username, is_admin, disabled FROM users ORDER BY username"
+            ):
+                print(f"{name}{' 관리자' if admin else ''}{' (사용 중지)' if disabled else ''}")
+    except ValueError as e:
+        sys.exit(str(e))
+    finally:
+        conn.close()
+
+
+def cmd_serve(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
+    import ipaddress
+
+    import uvicorn
+
+    from satsat.web.app import build_context, create_app
+
+    try:
+        loopback = ipaddress.ip_address(args.host).is_loopback
+    except ValueError:
+        loopback = args.host == "localhost"
+    if not loopback and not (args.ssl_certfile and args.ssl_keyfile):
+        sys.exit("이 PC 밖으로 열려면 HTTPS 인증서(--ssl-certfile, --ssl-keyfile)가 필요합니다.")
+    print("색인을 불러오는 중…", flush=True)
+    app = create_app(build_context(settings, st))
+    uvicorn.run(
+        app,
+        host=args.host,
+        port=args.port,
+        ssl_certfile=args.ssl_certfile,
+        ssl_keyfile=args.ssl_keyfile,
+        access_log=False,  # 접속 기록은 감사 로그(암호화 DB)에. 콘솔에 질의어·경로를 찍지 않는다
+        server_header=False,
+    )
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="샅샅 운영 명령")
     ap.add_argument("--data-dir", type=Path)
@@ -184,6 +249,21 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--paths", action="store_true", help="실패·품질 의심 파일 경로 표시")
     e = sub.add_parser("embed")
     e.add_argument("--model", required=True, help="임베딩 키 (satsat.models.EMBEDDERS)")
+    u = sub.add_parser("user", help="계정 관리 (사전 발급)")
+    usub = u.add_subparsers(dest="user_cmd", required=True)
+    ua = usub.add_parser("add")
+    ua.add_argument("name")
+    ua.add_argument("--admin", action="store_true")
+    for name in ("passwd", "disable", "enable"):
+        usub.add_parser(name).add_argument("name")
+    usub.add_parser("list")
+    sv = sub.add_parser("serve", help="웹 서비스")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.add_argument("--embedder", help="벡터 검색 임베딩 키 (기본: SATSAT_EMBEDDER)")
+    sv.add_argument("--pack", help="도메인 팩 (기본: SATSAT_DOMAIN_PACK)")
+    sv.add_argument("--ssl-certfile")
+    sv.add_argument("--ssl-keyfile")
     args = ap.parse_args(argv)
 
     settings = _settings(args)
@@ -192,6 +272,10 @@ def main(argv: list[str] | None = None) -> None:
         cmd_index(st, settings)
     elif args.cmd == "embed":
         cmd_embed(st, args.model)
+    elif args.cmd == "user":
+        cmd_user(st, args)
+    elif args.cmd == "serve":
+        cmd_serve(st, settings, args)
     else:
         cmd_status(st, args.paths)
 

@@ -1,0 +1,248 @@
+"""웹 테스트: 비로그인 접근 차단(PRD 완료 기준 10), 로그인·세션·잠금, CSRF, 검색·열람, 감사 로그."""
+
+from __future__ import annotations
+
+import re
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from tests.pdfmaker import FONT_PATH, make_text_pdf
+
+from satsat.config import Settings
+from satsat.domain.models import Glossary, Term
+from satsat.index import KoreanTokenizer, load_lexical
+from satsat.ingest import process_pending, sync
+from satsat.pipeline import make_handler
+from satsat.search import LocalSearchProvider
+from satsat.security import auth
+from satsat.security.keys import InMemoryKeyProvider
+from satsat.store.storage import Storage
+from satsat.web.app import COOKIE, STATIC_DIR, AppContext, create_app
+
+PW = "합성-비밀번호-1234"
+ADMIN_PW = "관리자-비밀번호-5678"
+H = {"X-Satsat": "1"}
+
+
+@pytest.fixture
+def ctx(tmp_path: Path):
+    if FONT_PATH is None:
+        pytest.skip("한글 글꼴 없음")
+    tok = KoreanTokenizer()
+    src = tmp_path / "원본"
+    src.mkdir()
+    make_text_pdf(
+        src / "보안 운영 지침.pdf",
+        [
+            [(10, "이 지침은 사내 전산 장비 운영 기준을 정한다.")],
+            [(10, "ISMS 인증을 위해 접근 제어 정책을 수립하고 점검한다.")],
+        ],
+    )
+    storage = Storage(tmp_path / "data", InMemoryKeyProvider(), require_encrypted_workdir=False)
+    conn = storage.connect()
+    sync(conn, (src,))
+    assert process_pending(conn, make_handler(storage, conn, tokenizer=tok)).failed == 0
+    auth.add_user(conn, "reviewer", PW)
+    auth.add_user(conn, "admin", ADMIN_PW, admin=True)
+    glossary = Glossary([Term("접근통제", synonyms=("접근 제어",))])
+    provider = LocalSearchProvider(conn, load_lexical(conn, tok), glossary)
+    yield AppContext(Settings(data_dir=tmp_path / "data"), storage, conn, provider)
+    conn.close()
+
+
+@pytest.fixture
+def client(ctx) -> TestClient:
+    return TestClient(create_app(ctx), base_url="https://testserver", follow_redirects=False)
+
+
+def _login(client: TestClient, user: str = "reviewer", pw: str = PW):
+    return client.post("/api/login", json={"username": user, "password": pw}, headers=H)
+
+
+def _concrete(path: str) -> str:
+    return re.sub(r"\{[^}]+\}", "x" * 3, path)
+
+
+# ───────── PRD 완료 기준 10 ─────────
+
+
+def test_every_route_requires_login(client, ctx) -> None:
+    app = client.app
+    checked = 0
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        methods = getattr(route, "methods", None) or {"GET"}
+        if path in ("/login", "/api/login") or path.startswith("/static"):
+            continue
+        for m in methods - {"HEAD"}:
+            r = client.request(m, _concrete(path), headers=H)
+            assert r.status_code in (401, 303), (m, path, r.status_code)
+            if r.status_code == 303:
+                assert r.headers["location"] == "/login"
+            checked += 1
+    assert checked >= 8
+    # 실제 이미지 ID로도, 없는 경로·API 문서로도 못 연다
+    image_id = ctx.conn.execute("SELECT image_id FROM pages LIMIT 1").fetchone()[0]
+    sha = ctx.conn.execute("SELECT sha256 FROM pages LIMIT 1").fetchone()[0]
+    for path in (f"/img/{image_id}", f"/api/page/{sha}/1", "/api/search?q=지침",
+                 "/docs", "/openapi.json", "/없는경로"):  # fmt: skip
+        assert client.get(path).status_code in (401, 303), path
+    # 위조·만료 쿠키도 마찬가지
+    client.cookies.set(COOKIE, "forged-token")
+    assert client.get("/api/me").status_code == 401
+
+
+def test_static_has_no_data(client) -> None:
+    names = {p.name for p in STATIC_DIR.iterdir()}
+    assert names <= {"login.html", "index.html", "view.html", "app.css", "common.js",
+                     "login.js", "search.js", "view.js"}  # fmt: skip
+    for p in STATIC_DIR.glob("*.js"):
+        assert "innerHTML" not in p.read_text(encoding="utf-8")  # XSS 방지: textContent만
+
+
+def test_no_download_route(client) -> None:
+    paths = [getattr(r, "path", "") for r in client.app.routes]
+    assert not any(re.search(r"download|original|pdf|file", p) for p in paths)
+
+
+# ───────── 로그인·세션 ─────────
+
+
+def test_login_cookie_flags_and_security_headers(client) -> None:
+    r = _login(client)
+    assert r.status_code == 200
+    cookie = r.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "secure" in cookie and "samesite=strict" in cookie
+    me = client.get("/api/me")
+    assert me.status_code == 200 and me.json()["username"] == "reviewer"
+    assert me.json()["external_models_enabled"] is False
+    for h in ("content-security-policy", "x-frame-options", "cache-control"):
+        assert h in me.headers
+    assert me.headers["cache-control"] == "no-store"
+
+
+def test_csrf_header_required(client) -> None:
+    r = client.post("/api/login", json={"username": "reviewer", "password": PW})
+    assert r.status_code == 403
+    _login(client)
+    assert client.post("/api/logout").status_code == 403
+    assert client.post("/api/logout", headers=H).status_code == 200
+    assert client.get("/api/me").status_code == 401
+
+
+def test_wrong_password_then_lockout(client) -> None:
+    for _ in range(auth.MAX_FAILURES):
+        assert _login(client, pw="틀린-비밀번호-0000").status_code == 401
+    r = _login(client)  # 맞는 비밀번호여도 잠김
+    assert r.status_code == 429 and "15분" in r.json()["detail"]
+    assert _login(client, user="nobody").status_code == 429  # 같은 IP도 잠김
+
+
+def test_unknown_user_same_message(client) -> None:
+    a = _login(client, user="nobody", pw="아무거나-비밀번호-12").json()["detail"]
+    b = _login(client, pw="틀린-비밀번호-0000").json()["detail"]
+    assert a == b
+
+
+def test_idle_session_expires(client, ctx) -> None:
+    _login(client)
+    ctx.conn.execute("UPDATE sessions SET last_seen = ?", (time.time() - auth.IDLE_TIMEOUT - 1,))
+    ctx.conn.commit()
+    assert client.get("/api/me").status_code == 401
+    assert ctx.conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+
+
+def test_disabled_user_and_password_change_end_sessions(client, ctx) -> None:
+    _login(client)
+    auth.set_password(ctx.conn, "reviewer", "새-합성-비밀번호-999")
+    assert client.get("/api/me").status_code == 401
+    _login(client, pw="새-합성-비밀번호-999")
+    auth.set_disabled(ctx.conn, "reviewer", True)
+    assert client.get("/api/me").status_code == 401
+    assert _login(client, pw="새-합성-비밀번호-999").status_code == 401
+
+
+# ───────── 검색·열람 ─────────
+
+
+def test_search_page_image_and_audit(client, ctx) -> None:
+    _login(client)
+    r = client.get("/api/search", params={"q": "접근통제 정책", "mode": "keyword"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["expanded_terms"] == ["접근통제"]
+    top = data["hits"][0]
+    assert top["title"] == "보안 운영 지침" and top["page_no"] == 2 and top["thumb"]
+    img = client.get(top["thumb"])
+    assert img.status_code == 200 and img.headers["content-type"] == "image/webp"
+    assert img.content[:4] == b"RIFF"
+
+    page = client.get(f"/api/page/{top['doc_id']}/2").json()
+    assert page["prev"] == 1 and page["next"] is None and "접근 제어" in page["text"]
+    assert client.get(page["image"]).status_code == 200
+    assert client.get(f"/api/page/{top['doc_id']}/9").status_code == 404
+    assert client.get("/api/page/zzzz/1").status_code == 404
+
+    actions = [r[0] for r in ctx.conn.execute("SELECT action FROM audit_log ORDER BY id")]
+    assert actions[:1] == ["login"] and "search" in actions and "view" in actions
+    q = ctx.conn.execute("SELECT target FROM audit_log WHERE action='search'").fetchone()[0]
+    assert q == "접근통제 정책"
+
+
+def test_only_page_images_are_served(client, ctx) -> None:
+    _login(client)
+    pdf_id = ctx.conn.execute("SELECT pdf_id FROM renditions LIMIT 1").fetchone()[0]
+    assert ctx.storage.blobs.exists(pdf_id)
+    assert client.get(f"/img/{pdf_id}").status_code == 404  # 변환 PDF는 못 연다
+    assert client.get("/img/" + "g" * 10).status_code == 404
+    assert client.get("/img/../meta.db").status_code == 404
+
+
+def test_search_validation_and_rate_limit(client, ctx) -> None:
+    _login(client)
+    assert client.get("/api/search", params={"q": ""}).status_code == 422
+    assert client.get("/api/search", params={"q": "가" * 301}).status_code == 422
+    ctx.limiter.limits["search"] = 2
+    codes = [client.get("/api/search", params={"q": "지침"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_admin_only(client) -> None:
+    _login(client)
+    assert client.get("/api/admin/status").status_code == 403
+    client.post("/api/logout", headers=H)
+    _login(client, "admin", ADMIN_PW)
+    r = client.get("/api/admin/status")
+    assert r.status_code == 200 and r.json()["files"]["done"] == 1
+
+
+def test_pages_served_after_login(client) -> None:
+    assert client.get("/").status_code == 303
+    _login(client)
+    for path in ("/", "/view"):
+        r = client.get(path)
+        assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+
+
+# ───────── 계정 규칙 ─────────
+
+
+def test_account_rules(ctx) -> None:
+    with pytest.raises(ValueError, match="12자"):
+        auth.add_user(ctx.conn, "shortpw", "짧은비번")
+    with pytest.raises(ValueError, match="계정 이름"):
+        auth.add_user(ctx.conn, "X", PW)
+    with pytest.raises(ValueError, match="이미"):
+        auth.add_user(ctx.conn, "reviewer", PW)
+    stored = ctx.conn.execute("SELECT pw_hash FROM users WHERE username='reviewer'").fetchone()[0]
+    assert stored.startswith("$argon2id$") and PW not in stored
+
+
+def test_rate_limiter_window() -> None:
+    rl = auth.RateLimiter({"x": 2})
+    assert rl.allow("u", "x", now=0) and rl.allow("u", "x", now=1)
+    assert not rl.allow("u", "x", now=2)
+    assert rl.allow("other", "x", now=2)
+    assert rl.allow("u", "x", now=61)

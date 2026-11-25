@@ -52,9 +52,9 @@
 
 ## 7. 점검 항목 (완료 기준과 연결)
 
-- [ ] 비로그인 상태로 모든 라우트 접근 시 401/리다이렉트 (자동 테스트)
+- [x] 비로그인 상태로 모든 라우트 접근 시 401/리다이렉트 (자동 테스트: `tests/test_web.py::test_every_route_requires_login`)
 - [ ] 저장 디렉터리 전체에서 평문 문자열 샘플 검색 시 검출 0건 (자동 테스트)
-- [ ] 외부 어댑터 비활성 상태에서 외부 LLM 도메인 연결 시도 0건
+- [x] 외부 어댑터 비활성 상태에서 외부 LLM 도메인 연결 시도 0건 (자동 테스트: `tests/test_vectors.py::test_no_outbound_connections_with_local_models`, 루프백 외 연결 0건)
 - [ ] 로그 파일에 원문 텍스트 미포함 (샘플 문장 grep)
 - [ ] `.env`·키 파일이 git에 추적되지 않음
 

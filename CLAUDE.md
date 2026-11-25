@@ -55,4 +55,6 @@
 - PowerShell 5.1 스크립트(.ps1)에 한글이 있으면 UTF-8 **BOM**으로 저장해야 깨지지 않음
 - Excel `Workbooks.Open`에 위치 인자로 `None`을 넘기면 COM 오류 → 이름 인자(`Filename=`, `ReadOnly=` …)만 사용
 - COM 객체 참조를 `Quit()` 뒤까지 들고 있으면 해제 시 `0x80010108`(RPC_E_DISCONNECTED) → Quit 전에 `del`
+- `with conn:` 블록 안에서 예외를 던지면 그 블록의 쓰기(실패 기록·감사 로그)가 롤백된다 → 기록은 커밋한 뒤 블록 밖에서 예외
+- Windows는 일부 포트 범위를 예약해 둔다(예: 8765 → `WinError 10013`). 웹은 기본 8000 사용, `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인
 - `.gitignore`의 `index/` 같은 폴더 규칙은 모든 깊이에 걸린다(`src/satsat/index/`까지 무시됨) → 루트 폴더는 `/index/`처럼 앞에 `/`. 커밋 후 `git ls-files`로 확인 
