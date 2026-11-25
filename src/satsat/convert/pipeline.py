@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS renditions (
     render_version INTEGER NOT NULL,
     engine         TEXT NOT NULL,     -- hancom | powerpoint | excel | libreoffice | pdf | image
     pdf_id         TEXT,              -- 변환 PDF blob (이미지 입력은 NULL)
+    sidecar_id     TEXT,              -- 원본 프로그램의 구조 정보 blob (PowerPoint 제목·노트)
     page_count     INTEGER NOT NULL,
     native_pages   INTEGER,           -- 원본 프로그램이 보고한 쪽수
     flags          TEXT NOT NULL DEFAULT '[]',
@@ -189,8 +190,8 @@ def _cached(conn: sqlcipher3.Connection, sha: str) -> ConvertOutcome | None:
 
 def _office_to_pdf(
     storage: Storage, job: FileJob, converters: Converter
-) -> tuple[bytes, str, int | None, dict, list[str]]:
-    """변환기 순서대로 시도. (PDF, 엔진, 원본 쪽수, 정보, 표시) 또는 PermanentError."""
+) -> tuple[bytes, str, EngineResult, list[str]]:
+    """변환기 순서대로 시도. (PDF, 엔진, 변환기 결과, 표시) 또는 PermanentError."""
     chain = ENGINE_CHAINS[job.format]
     if job.format in ("ppt", "xls") and ole_protected(job.path):
         raise PermanentError("암호가 걸린 문서(암호화 스트림)")
@@ -219,7 +220,7 @@ def _office_to_pdf(
                 continue
             if i > 0:
                 flags.append(FLAG_FALLBACK)
-            return data, engine, res.native_pages, res.info, flags
+            return data, engine, res, flags
     raise PermanentError("변환 실패: " + " / ".join(reasons))
 
 
@@ -238,6 +239,7 @@ def convert_job(
     flags: list[str] = []
     native: int | None = None
     pdf_bytes: bytes | None = None
+    sidecar: dict | None = None
 
     if job.format in IMAGE_FORMATS:
         try:
@@ -250,9 +252,10 @@ def convert_job(
         if job.format == "pdf":
             pdf_bytes, engine = job.path.read_bytes(), "pdf"
         elif job.format in ENGINE_CHAINS:
-            pdf_bytes, engine, native, info, flags = _office_to_pdf(
+            pdf_bytes, engine, res, flags = _office_to_pdf(
                 storage, job, converters or Converters(storage)
             )
+            native, info, sidecar = res.native_pages, res.info, res.sidecar
         else:
             raise PermanentError(f"변환 경로 없는 형식: {job.format}")
         try:
@@ -274,7 +277,9 @@ def convert_job(
 
     flags += page_flags(pages)
     seconds = round(time.perf_counter() - t0, 2)
-    _save(storage, conn, job.sha256, engine, pdf_bytes, pages, native, flags, info, seconds)
+    _save(
+        storage, conn, job.sha256, engine, pdf_bytes, pages, native, flags, info, seconds, sidecar
+    )
     return ConvertOutcome(engine, len(pages), tuple(flags), False, seconds)
 
 
@@ -289,9 +294,15 @@ def _save(
     flags: list[str],
     info: dict,
     seconds: float,
+    sidecar: dict | None,
 ) -> None:
     blobs = storage.blobs
     pdf_id = blobs.put_named("pdf", sha, pdf_bytes) if pdf_bytes is not None else None
+    sidecar_id = (
+        blobs.put_named("sidecar", sha, json.dumps(sidecar, ensure_ascii=False).encode("utf-8"))
+        if sidecar is not None
+        else None
+    )
     rows = []
     for p in pages:
         key = f"{sha}:{p.page_no}"
@@ -303,10 +314,11 @@ def _save(
         conn.execute("DELETE FROM pages WHERE sha256=?", (sha,))
         conn.execute("DELETE FROM renditions WHERE sha256=?", (sha,))
         conn.execute(
-            "INSERT INTO renditions(sha256, render_version, engine, pdf_id, page_count, "
-            "native_pages, flags, info, seconds, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO renditions(sha256, render_version, engine, pdf_id, sidecar_id, "
+            "page_count, native_pages, flags, info, seconds, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (
-                sha, RENDER_VERSION, engine, pdf_id, len(pages), native,
+                sha, RENDER_VERSION, engine, pdf_id, sidecar_id, len(pages), native,
                 json.dumps(sorted(set(flags))), json.dumps(info), seconds, time.time(),
             ),
         )  # fmt: skip

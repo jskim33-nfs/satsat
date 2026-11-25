@@ -64,7 +64,13 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 의존성(승인): Pillow
   - 실제 샘플 스모크 42건(형식별 크기 분산 추출): 전부 성공, 1,080쪽, 쪽수 불일치 0, 기본 변환기 실패 0. 평균 hwp 7.1초·hwpx 6.0초·ppt 31.7초(최대 125.6초)·pptx 10.2초·xls/xlsx 9~14초·pdf 2.1초. 저장 쪽당 약 320KB(PDF 포함). LibreOffice 대체 경로(hwp 2건)도 동작
   - 남음: 고아 렌디션 정리(삭제된 파일의 blob), 대용량 PDF 스트리밍
-- [ ] extract: HWPX·PPTX(노트 포함)·PDF 텍스트·제목 경로, OCR + 신뢰도
+- [x] extract: 페이지 원문·제목 경로·캡션·발표자 노트·청크 (2026-11-25, D-15)
+  - 본문은 변환 PDF 텍스트 레이어(쪽 번호 정확). 검증: 한컴 PDF가 한글 본문 2-gram의 99% 포함
+  - 제목: PDF 책갈피 → 없으면 글자 크기 단계 + 번호 형식(제N장·Ⅰ.) + 본문 크기 "1. 2. 3." 연속 번호(하위 목록 제외)
+  - 머리말·꼬리말·쪽 번호 제거, 캡션(사진·그림·표·Fig.) 별도 청크, PowerPoint 제목·노트·숨김 여부는 변환 시 COM으로 받아 암호화 저장(ppt 포함)
+  - 글자 레이어 없음·깨짐 페이지 `needs_ocr` 표시. 파이프라인 핸들러 `satsat.pipeline.make_handler`(변환 → 추출)
+  - 실제 샘플 스모크 29건: 실패 0, hwp 제목 경로 문서당 1.3 → 5~9개(번호 규칙 추가 후), pptx 이미지 슬라이드 23쪽 OCR 대상
+- [ ] extract: OCR + 신뢰도 (한국어 OCR 후보 비교 → 의존성 승인 후)
 - [ ] extract: 엑셀 시트·표 영역 분할 [P1]
 - [ ] index: Kiwi + BM25
 - [ ] 모델 어댑터: Embedder / ChatModel (local 구현, openai·anthropic 비활성 스텁)

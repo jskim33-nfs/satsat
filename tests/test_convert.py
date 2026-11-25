@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 
@@ -306,9 +307,11 @@ def test_real_powerpoint_and_excel(storage, conn, src: Path) -> None:
         slide = pres.Slides.Add(i + 1, 2)  # ppLayoutText
         slide.Shapes(1).TextFrame.TextRange.Text = f"합성 슬라이드 {i + 1}"
     pres.Slides(2).SlideShowTransition.Hidden = -1
+    notes = pres.Slides(3).NotesPage.Shapes.Placeholders(2)
+    notes.TextFrame.TextRange.Text = "합성 발표자 노트"
     pres.SaveAs(str(pptx))
     pres.Close()
-    del slide, pres  # Quit 뒤에 참조가 해제되면 RPC_E_DISCONNECTED
+    del slide, notes, pres  # Quit 뒤에 참조가 해제되면 RPC_E_DISCONNECTED
     if app.Presentations.Count == 0:
         app.Quit()
     del app
@@ -330,6 +333,11 @@ def test_real_powerpoint_and_excel(storage, conn, src: Path) -> None:
     p = convert_job(storage, conn, _job(pptx, "pptx"), pl.Converters(storage))
     assert (p.engine, p.page_count) == ("powerpoint", 3)  # 숨긴 슬라이드 포함
     assert pl.FLAG_PAGES_MISMATCH not in p.flags and pl.FLAG_NO_TEXT not in p.flags
+    sidecar_id = conn.execute("SELECT sidecar_id FROM renditions WHERE engine='powerpoint'")
+    side = json.loads(storage.blobs.get(sidecar_id.fetchone()[0]))
+    assert [s["hidden"] for s in side["slides"]] == [False, True, False]
+    assert [s["notes"] for s in side["slides"]] == ["", "", "합성 발표자 노트"]
+    assert side["slides"][0]["title"] == "합성 슬라이드 1"
     x = convert_job(storage, conn, _job(xlsx, "xlsx"), pl.Converters(storage))
     assert x.engine == "excel" and x.page_count >= 1
     assert sorted(f.name for f in src.iterdir()) == ["합성발표.pptx", "합성표.xlsx"]

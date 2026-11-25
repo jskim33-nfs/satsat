@@ -45,6 +45,13 @@ class ProtectedDocumentError(ConvertError):
 class EngineResult:
     native_pages: int | None  # 원본 프로그램이 보고한 쪽수 (모르면 None)
     info: dict = field(default_factory=dict)  # 숫자·불리언만 (파일명·본문 금지)
+    # 원본 프로그램만 아는 구조 정보 (PowerPoint: 슬라이드별 제목·노트). 본문이므로 암호화 저장만
+    sidecar: dict | None = None
+
+
+def sidecar_path(out: Path) -> Path:
+    """하위 프로세스가 구조 정보를 남기는 위치 (작업 폴더 안, 작업 후 삭제)."""
+    return out.with_name(out.stem + ".sidecar.json")
 
 
 # ───────── 하위 프로세스 쪽: 실제 COM 호출 ─────────
@@ -105,6 +112,37 @@ def _hancom(src: Path, out: Path, rec: _PidRecorder) -> EngineResult:
             hwp.Quit()
 
 
+_PP_PLACEHOLDER_BODY = 2
+
+
+def _shape_text(shape) -> str:  # noqa: ANN001 - COM 객체
+    try:
+        if shape.HasTextFrame and shape.TextFrame.HasText:
+            return str(shape.TextFrame.TextRange.Text).replace("\r", "\n").strip()
+    except Exception:  # noqa: BLE001 - 도형 종류에 따라 속성이 없음
+        pass
+    return ""
+
+
+def _slide_title(slide) -> str:  # noqa: ANN001
+    try:
+        if slide.Shapes.HasTitle:
+            return _shape_text(slide.Shapes.Title)
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def _slide_notes(slide) -> str:  # noqa: ANN001
+    try:
+        for shape in slide.NotesPage.Shapes:
+            if shape.Type == 14 and shape.PlaceholderFormat.Type == _PP_PLACEHOLDER_BODY:
+                return _shape_text(shape)
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def _powerpoint(src: Path, out: Path, rec: _PidRecorder) -> EngineResult:
     import win32com.client as win32
 
@@ -117,13 +155,20 @@ def _powerpoint(src: Path, out: Path, rec: _PidRecorder) -> EngineResult:
         pres = app.Presentations.Open(str(src), True, False, False)
         native = int(pres.Slides.Count)
         hidden = 0
+        slides = []
         for s in pres.Slides:
-            if s.SlideShowTransition.Hidden:
+            is_hidden = bool(s.SlideShowTransition.Hidden)
+            if is_hidden:
                 hidden += 1
                 s.SlideShowTransition.Hidden = 0  # 메모리에서만: 숨긴 슬라이드도 검색 대상
+            slides.append({"title": _slide_title(s), "notes": _slide_notes(s), "hidden": is_hidden})
         # ExportAsFixedFormat은 pywin32 late binding에서 TypeError → SaveAs(ppSaveAsPDF)
         pres.SaveAs(str(out), _PP_SAVE_AS_PDF)
-        return EngineResult(native, {"hidden_slides": hidden})
+        sidecar_path(out).write_text(
+            json.dumps({"slides": slides}, ensure_ascii=False), encoding="utf-8"
+        )
+        notes = sum(bool(s["notes"]) for s in slides)
+        return EngineResult(native, {"hidden_slides": hidden, "notes_slides": notes})
     finally:
         if pres is not None:
             pres.Close()
@@ -225,7 +270,9 @@ def run_office(engine: str, src: Path, out: Path, workdir: Path, timeout: float)
         raise ConvertError(f"{engine}: {payload['reason']}")
     if not out.exists():
         raise ConvertError(f"{engine}: PDF 미생성")
-    return EngineResult(payload["native_pages"], payload["info"])
+    side = sidecar_path(out)
+    sidecar = json.loads(side.read_text(encoding="utf-8")) if side.exists() else None
+    return EngineResult(payload["native_pages"], payload["info"], sidecar)
 
 
 if __name__ == "__main__":
