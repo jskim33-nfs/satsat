@@ -58,6 +58,7 @@ class SearchHit:
     access_level: str = "internal"
     origin_ref: str = ""  # 원본 추적용 (로컬: "file:<id>")
     chunk_ids: tuple[int, ...] = field(default=())
+    snippet_source: str = "text"  # text(원문) | ocr(AI 판독 — 화면에서 구분 표시)
 
 
 class SearchProvider(Protocol):
@@ -175,11 +176,11 @@ class LocalSearchProvider:
     ) -> SearchHit:
         if chunk_ids:
             row = self.conn.execute(
-                "SELECT text FROM chunks WHERE id=?", (chunk_ids[0],)
+                "SELECT text, chunk_type FROM chunks WHERE id=?", (chunk_ids[0],)
             ).fetchone()
         else:
             row = self.conn.execute(
-                "SELECT text FROM page_texts WHERE sha256=? AND page_no=?", (sha, page_no)
+                "SELECT text, 'text' FROM page_texts WHERE sha256=? AND page_no=?", (sha, page_no)
             ).fetchone()
         page = self.conn.execute(
             "SELECT image_id, thumb_id FROM pages WHERE sha256=? AND page_no=?", (sha, page_no)
@@ -198,4 +199,5 @@ class LocalSearchProvider:
             score=score,
             origin_ref=f"file:{file_id}" if file_id is not None else "",
             chunk_ids=tuple(chunk_ids),
+            snippet_source="ocr" if row and row[1] == "ocr" else "text",
         )

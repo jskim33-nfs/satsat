@@ -24,6 +24,16 @@ async function load(no) {
   document.getElementById("page-label").textContent = `${p.page_no} / ${p.page_count}쪽`;
   img.src = p.image;
   document.getElementById("page-text").textContent = p.text || "(이 쪽에는 추출된 텍스트가 없습니다)";
+  const ocrBox = document.getElementById("ocr-box");
+  ocrBox.hidden = !p.ocr;
+  if (p.ocr) {
+    document.getElementById("ocr-text").textContent = p.ocr.text || "(읽힌 글자가 없습니다)";
+    const agree = document.getElementById("ocr-agree");
+    agree.textContent = p.ocr.agreement === null
+      ? "교차 확인 없음"
+      : `교차 확인 일치도 ${Math.round(p.ocr.agreement * 100)}%${p.ocr.low_agreement ? " — 낮음, 이미지로 확인 필요" : ""}`;
+    agree.classList.toggle("warn", !!p.ocr.low_agreement);
+  }
   const notesBox = document.getElementById("notes-box");
   notesBox.hidden = !p.notes;
   document.getElementById("page-notes").textContent = p.notes;

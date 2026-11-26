@@ -4,6 +4,7 @@
   python -m satsat.cli status         # 상태별·실패 사유별·품질 표시별 건수
   python -m satsat.cli status --paths # 파일 경로까지 (화면에만, 로그에 남기지 말 것)
   python -m satsat.cli embed --model bge-m3   # 텍스트 벡터 (Ollama, 재실행하면 이어서)
+  python -m satsat.cli ocr            # 글자 레이어 없는 쪽 판독 (gemma4 + Windows OCR 교차 확인)
 
 설정은 환경 변수(SATSAT_DATA_DIR, SATSAT_SOURCE_DIRS)에서 읽고, 명령 인자로 덮어쓸 수 있다.
 진행 출력에는 숫자만 쓴다 (SECURITY.md 5절: 파일명·원문 금지).
@@ -23,6 +24,7 @@ import sqlcipher3
 
 from satsat.config import Settings, load_settings
 from satsat.convert import pipeline as convert_pl
+from satsat.extract.ocr import DEFAULT_OCR_MODEL
 from satsat.index import KoreanTokenizer
 from satsat.ingest import catalog
 from satsat.ingest.queue import FileJob, process_pending
@@ -146,6 +148,70 @@ def cmd_embed(st: Storage, key: str) -> None:
     conn.close()
 
 
+def cmd_ocr(st: Storage, args: argparse.Namespace) -> None:
+    from satsat.extract.ocr import OcrError, VlmOcr, WindowsOcr
+    from satsat.extract.ocrjob import ocr_pages, pending_pages
+    from satsat.index.lexical import update_tokens
+    from satsat.models import OllamaClient
+    from satsat.models.base import ModelError
+
+    client = OllamaClient(timeout=900)
+    try:
+        version = client.model_digest(args.model)  # 모델이 없거나 서버가 꺼져 있으면 여기서 멈춘다
+    except ModelError as e:
+        sys.exit(str(e))
+    primary = VlmOcr(args.model, client=client)
+    check = None if args.no_check else WindowsOcr(st)
+    conn = st.connect()
+    total = len(pending_pages(conn))
+    if args.limit is not None:
+        total = min(total, args.limit)
+    print(
+        f"OCR 대상 {total}쪽 · 주 엔진 {primary.name} (버전 {version}) · "
+        f"교차 확인 {check.name if check else '없음'}",
+        flush=True,
+    )
+    stop = {"flag": False}
+
+    def _on_signal(_sig: int, _frame: object) -> None:
+        stop["flag"] = True
+        print("중지 요청 — 지금 쪽을 끝내고 멈춥니다.", flush=True)
+
+    signal.signal(signal.SIGINT, _on_signal)
+    tok = KoreanTokenizer()
+    start = time.perf_counter()
+    last = 0.0
+
+    def _progress(n: int, of: int) -> None:
+        nonlocal last
+        now = time.perf_counter()
+        if now - last < 30 and n < of:
+            return
+        last = now
+        eta = (now - start) / n * (of - n)
+        print(f"[{n}/{of}] 경과 {_fmt_secs(now - start)} · 남은 예상 {_fmt_secs(eta)}", flush=True)
+
+    try:
+        rep = ocr_pages(
+            st, conn, primary, version, check,
+            limit=args.limit,
+            after_doc=lambda sha: update_tokens(conn, tok, sha=sha),
+            should_stop=lambda: stop["flag"],
+            on_page=_progress,
+        )  # fmt: skip
+    except OcrError as e:
+        conn.close()
+        sys.exit(f"{e} 판독한 쪽은 저장됐으니 다시 실행하면 이어서 합니다.")
+    print(
+        f"끝: {rep.done}쪽 판독 · 실패 {rep.failed} · 일치도 낮음 {rep.low_agreement} · "
+        f"문서 {len(rep.docs)}건 · 경과 {_fmt_secs(time.perf_counter() - start)}",
+        flush=True,
+    )
+    if rep.docs:
+        print("벡터 검색에 반영하려면 embed 명령을 다시 실행하고 웹 서버를 다시 시작하세요.")
+    conn.close()
+
+
 def cmd_status(st: Storage, show_paths: bool) -> None:
     conn = st.connect()
     catalog.ensure_schema(conn)
@@ -154,6 +220,11 @@ def cmd_status(st: Storage, show_paths: bool) -> None:
     pages = _count(conn, "pages")
     chunks = _count(conn, "chunks")
     print(f"페이지 {pages} · 청크 {chunks}")
+    if _count(conn, "page_texts"):
+        from satsat.extract.ocrjob import ocr_summary
+
+        o = ocr_summary(conn)
+        print(f"OCR: 판독 {o['done']} / 대상 {o['target']}쪽 · 일치도 낮음 {o['low_agreement']}")
 
     failures = convert_pl.list_failures(conn)
     reasons = Counter((f.error or "").split(":")[0] for f in failures)
@@ -249,6 +320,10 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--paths", action="store_true", help="실패·품질 의심 파일 경로 표시")
     e = sub.add_parser("embed")
     e.add_argument("--model", required=True, help="임베딩 키 (satsat.models.EMBEDDERS)")
+    o = sub.add_parser("ocr", help="글자 레이어 없는 쪽 판독 (재실행하면 이어서)")
+    o.add_argument("--model", default=DEFAULT_OCR_MODEL, help="Ollama 비전 모델")
+    o.add_argument("--no-check", action="store_true", help="Windows OCR 교차 확인 생략")
+    o.add_argument("--limit", type=int, help="이번에 처리할 최대 쪽 수")
     u = sub.add_parser("user", help="계정 관리 (사전 발급)")
     usub = u.add_subparsers(dest="user_cmd", required=True)
     ua = usub.add_parser("add")
@@ -272,6 +347,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_index(st, settings)
     elif args.cmd == "embed":
         cmd_embed(st, args.model)
+    elif args.cmd == "ocr":
+        cmd_ocr(st, args)
     elif args.cmd == "user":
         cmd_user(st, args)
     elif args.cmd == "serve":

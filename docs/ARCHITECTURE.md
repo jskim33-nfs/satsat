@@ -58,7 +58,7 @@
 | 문서 → PDF | HWP: 한글 자동화 / PPT: PowerPoint 자동화 (기본) · LibreOffice headless + H2Orestart(대체) | [확정] D-12 |
 | PDF 렌더링·텍스트 | pypdfium2 (D-11, PyMuPDF는 AGPL이라 제외) | [확정] |
 | 구조 추출 | Docling, python-pptx, HWPX XML 파서, openpyxl/xlrd | [권장] |
-| OCR | 한국어 지원 OCR (후보 비교) | [검증] |
+| OCR | gemma4:31b(Ollama VLM) 주 판독 + Windows OCR 교차 확인 | [확정] D-20 |
 | 한국어 형태소 | Kiwi (kiwipiepy) + 필요시 n-gram 보조 | [권장] |
 | 키워드 검색 | BM25 (자체 구현 또는 라이브러리) | [권장] |
 | 텍스트 임베딩 | bge-m3 · Qwen3-Embedding-4B (Ollama), KURE-v3 후보 — 평가로 선택 | [검증] D-18 |

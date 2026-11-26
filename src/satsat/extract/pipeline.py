@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS chunks (
     seq          INTEGER NOT NULL,
     heading_path TEXT NOT NULL,
     text         TEXT NOT NULL,
-    chunk_type   TEXT NOT NULL,   -- body | caption | notes (이후 table, sheet_row)
+    chunk_type   TEXT NOT NULL,   -- body | caption | notes | ocr (이후 table, sheet_row)
     UNIQUE (sha256, seq)
 );
 CREATE INDEX IF NOT EXISTS chunks_sha_page ON chunks(sha256, page_no);
@@ -161,4 +161,8 @@ def extract_job(storage: Storage, conn: sqlcipher3.Connection, sha: str) -> Extr
             "INSERT INTO extractions VALUES (?,?,?,?,?)",
             (sha, EXTRACT_VERSION, len(chunks), json.dumps(sorted(flags)), time.time()),
         )
+    if ocr_pages:
+        from satsat.extract.ocrjob import apply_ocr  # 순환 import 방지
+
+        apply_ocr(conn, sha)  # 재추출해도 이미 한 OCR 판독 결과는 청크로 되살린다
     return ExtractOutcome(len(pages), len(chunks), ocr_pages, tuple(sorted(flags)), False)

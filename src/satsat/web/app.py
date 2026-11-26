@@ -24,6 +24,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from satsat.config import Settings
+from satsat.extract.ocrjob import ensure_schema as ocr_schema
+from satsat.extract.ocrjob import page_ocr_info
 from satsat.search.provider import LocalSearchProvider, SearchRequest
 from satsat.security import auth
 from satsat.store.blobs import is_valid_blob_id
@@ -78,6 +80,7 @@ def create_app(ctx: AppContext) -> FastAPI:
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     with ctx.lock:
         auth.ensure_schema(ctx.conn)
+        ocr_schema(ctx.conn)
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Any) -> Response:
@@ -189,6 +192,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                     "title": h.title,
                     "page_no": h.page_no,
                     "snippet": h.snippet,
+                    "snippet_source": h.snippet_source,
                     "thumb": f"/img/{h.image_ids[1]}" if len(h.image_ids) > 1 else None,
                 }
                 for h in hits
@@ -218,6 +222,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                 "SELECT text, notes FROM page_texts WHERE sha256=? AND page_no=?",
                 (doc_id, page_no),
             ).fetchone()
+            ocr = page_ocr_info(ctx.conn, doc_id, page_no)
             auth.audit(ctx.conn, s.username, "view", f"{doc_id}:{page_no}", _ip(request))
         return {
             "doc_id": doc_id,
@@ -229,6 +234,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             "height": page[2],
             "text": text[0] if text else "",
             "notes": (text[1] or "") if text else "",
+            "ocr": ocr,  # AI 판독 결과 (원문 아님) 또는 null
             "prev": page_no - 1 if page_no > 1 else None,
             "next": page_no + 1 if page_no < count else None,
         }

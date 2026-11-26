@@ -29,6 +29,8 @@ a:hover { text-decoration: underline; }
 .search button { background: var(--accent); color: #fff; border-color: var(--accent); }
 .status { margin-left: auto; display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
 .badge { padding: 2px 8px; border-radius: 10px; background: #ecfdf3; color: #067647; }
+.badge.ai { background: #eff4ff; color: #3538cd; font-size: 12px; }
+.ai-note { margin: 4px 0 8px; font-size: 12px; color: #667085; }
 .badge.warn { background: #fef3f2; color: var(--warn); font-weight: 700; }
 .link { background: none; border: 0; color: var(--accent); padding: 0; }
 

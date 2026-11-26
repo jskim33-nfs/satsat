@@ -37,6 +37,7 @@ async function runSearch(q, mode) {
     title.textContent = h.title || "(제목 없음)";
     node.querySelector(".hit-meta").textContent = `${h.page_no}쪽 · 순위 ${h.rank}`;
     node.querySelector(".snippet").textContent = h.snippet;
+    node.querySelector(".ocr-badge").hidden = h.snippet_source !== "ocr";
     list.appendChild(node);
   }
 }

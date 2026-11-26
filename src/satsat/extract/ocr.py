@@ -26,6 +26,7 @@ from satsat.store.storage import Storage
 
 WINOCR_SCRIPT = Path(__file__).with_name("winocr.ps1")
 OCR_RENDER_DPI = 200
+DEFAULT_OCR_MODEL = "gemma4:31b"  # D-20: 후보 비교에서 검색어 재현율 최고
 
 VLM_PROMPT = (
     "이 이미지는 문서의 한 쪽입니다. "
