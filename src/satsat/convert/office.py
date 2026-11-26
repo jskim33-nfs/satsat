@@ -177,6 +177,49 @@ def _powerpoint(src: Path, out: Path, rec: _PidRecorder) -> EngineResult:
             app.Quit()
 
 
+SHEET_MAX_ROWS = 5000  # 시트당 읽을 최대 행 (큰 원자료 시트는 앞부분만)
+SHEET_MAX_COLS = 40
+
+
+def _cell(v: object) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() else f"{v:g}"
+    if hasattr(v, "strftime"):  # pywintypes 날짜
+        return v.strftime("%Y-%m-%d")  # type: ignore[attr-defined]
+    return " ".join(str(v).split())
+
+
+def _sheet_cells(wb: object) -> list[dict]:
+    """보이는 시트마다 셀 값과 쪽 위치 (PDF 내보내기와 같은 순서·쪽).
+
+    start_page: 이 시트의 첫 PDF 쪽(1부터), first_row: 값 표의 첫 행 번호,
+    breaks: 가로 쪽 나눔이 시작되는 행 번호 — 행 → 쪽 계산용 (세로 나눔은 첫 열 묶음 기준).
+    """
+    out = []
+    page = 1
+    for ws in wb.Worksheets:  # type: ignore[attr-defined]
+        if ws.Visible != -1:
+            continue
+        pages = int(ws.PageSetup.Pages.Count)
+        if pages == 0:  # 인쇄할 내용 없는 시트는 PDF에도 없다
+            continue
+        used = ws.UsedRange
+        vals = used.Value
+        if not isinstance(vals, tuple):
+            vals = ((vals,),)
+        rows = [[_cell(c) for c in r[:SHEET_MAX_COLS]] for r in vals[:SHEET_MAX_ROWS]]
+        breaks = []
+        with contextlib.suppress(Exception):
+            breaks = sorted(int(ws.HPageBreaks(i).Location.Row)
+                            for i in range(1, int(ws.HPageBreaks.Count) + 1))  # fmt: skip
+        out.append({"name": str(ws.Name), "start_page": page, "pages": pages,
+                    "first_row": int(used.Row), "breaks": breaks, "rows": rows})  # fmt: skip
+        page += pages
+    return out
+
+
 def _excel(src: Path, out: Path, rec: _PidRecorder) -> EngineResult:
     import pywintypes
     import win32com.client as win32
@@ -201,10 +244,16 @@ def _excel(src: Path, out: Path, rec: _PidRecorder) -> EngineResult:
         native = None
         with contextlib.suppress(pywintypes.com_error):  # 인쇄 영역 계산 실패: 쪽수 비교 생략
             native = sum(int(ws.PageSetup.Pages.Count) for ws in wb.Worksheets if ws.Visible == -1)
+        sheets = []
+        with contextlib.suppress(pywintypes.com_error):  # 셀 값 읽기 실패: 행 단위 검색만 빠짐
+            sheets = _sheet_cells(wb)
         try:
             wb.ExportAsFixedFormat(_XL_TYPE_PDF, str(out))
         except pywintypes.com_error as e:
             raise ConvertError("Excel PDF 내보내기 실패(인쇄할 내용 없음 등)") from e
+        sidecar_path(out).write_text(
+            json.dumps({"sheets": sheets}, ensure_ascii=False), encoding="utf-8"
+        )
         return EngineResult(native, {"sheets": int(wb.Worksheets.Count)})
     finally:
         if wb is not None:

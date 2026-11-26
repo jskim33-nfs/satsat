@@ -124,11 +124,17 @@ def extract_job(storage: Storage, conn: sqlcipher3.Connection, sha: str) -> Extr
             pdf.close()
 
     notes: dict[int, str] = {}
+    sheets: list[dict] = []
     if sidecar_id is not None:
         side = json.loads(storage.blobs.get(sidecar_id).decode("utf-8"))
         notes = {i + 1: s.get("notes", "") for i, s in enumerate(side.get("slides", []))}
+        sheets = side.get("sheets") or []
 
     chunks = build_chunks(pages, toc, notes)
+    if sheets:  # 엑셀: 쪽 단위 청크에 더해 행 단위 청크 (머리글: 값)
+        from satsat.extract.sheets import sheet_chunks
+
+        chunks += sheet_chunks(sheets, start_seq=len(chunks))
     flags: set[str] = set()
     if toc:
         flags.add(FLAG_HEADINGS_FROM_TOC)

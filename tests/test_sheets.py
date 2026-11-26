@@ -1,0 +1,47 @@
+"""엑셀 행 단위 청크: 머리글 찾기, 표 제목, 쪽 나눔 → 쪽 번호, 행 묶음."""
+
+from __future__ import annotations
+
+from satsat.extract.sheets import CHUNK_TYPE, find_header, sheet_chunks
+
+SHEET = {
+    "name": "물성",
+    "start_page": 3,
+    "pages": 2,
+    "first_row": 1,
+    "breaks": [8],  # 8행부터 다음 쪽
+    "rows": [
+        ["합성 물질 물성표", "", ""],
+        ["", "", ""],
+        ["물질명", "인화점(℃)", "폭발하한(vol%)"],
+        ["가상물질A", "-20", "2.5"],
+        ["가상물질B", "4", "1.1"],
+        ["", "", ""],
+        ["가상물질C", "11", "6"],
+        ["가상물질D", "13", "3.3"],
+        ["가상물질E", "", "1.4", "비고 메모"],
+    ],
+}
+
+
+def test_find_header_skips_title_and_numbers() -> None:
+    assert find_header(SHEET["rows"]) == 2
+    assert find_header([["1", "2", "3"], ["4", "5", "6"]]) is None
+
+
+def test_rows_become_header_value_chunks_on_right_page() -> None:
+    chunks = sheet_chunks([SHEET], start_seq=10)
+    assert all(c.chunk_type == CHUNK_TYPE for c in chunks)
+    assert chunks[0].heading_path == "물성 > 합성 물질 물성표"
+    assert chunks[0].seq == 10
+    assert (
+        chunks[0].text.splitlines()[0] == "물질명: 가상물질A · 인화점(℃): -20 · 폭발하한(vol%): 2.5"
+    )
+    by_page = {c.page_no: c.text for c in chunks}
+    assert "가상물질C" in by_page[3] and "가상물질D" in by_page[4]  # 8행부터 다음 쪽
+    assert "비고 메모" in by_page[4]  # 머리글 없는 칸 값도 남김
+    assert "가상물질E" in by_page[4] and "인화점(℃): ·" not in by_page[4]  # 빈 칸은 생략
+
+
+def test_sheet_without_header_is_skipped() -> None:
+    assert sheet_chunks([{"name": "x", "rows": [["1", "2"], ["3", "4"]]}]) == []

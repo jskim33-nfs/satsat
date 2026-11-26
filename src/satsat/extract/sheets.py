@@ -1,0 +1,76 @@
+"""엑셀 시트 → 행 단위 검색 청크 (PRD 4.1 [P1]: 시트·표 영역 단위, 행마다 머리글).
+
+인쇄 PDF만으로는 열이 쪽마다 갈리고(이름은 1쪽, 값은 2쪽), 쪽마다 반복되는 머리글 행이
+머리말로 지워져 행 하나를 묻는 질의가 묻힌다 → 변환 때 받은 셀 값(sidecar "sheets")으로
+"시트 > 표 제목" 아래 "머리글: 값 · 머리글: 값" 형태의 청크를 따로 만든다.
+쪽 번호는 가로 쪽 나눔으로 계산한 그 행이 인쇄되는 쪽 (근거 = 문서 + 쪽 번호 유지).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+from satsat.extract.structure import PATH_SEP, Chunk
+
+CHUNK_TYPE = "sheet_row"
+ROWS_PER_CHUNK = 4  # 행 몇 개를 한 청크로 (같은 쪽 안에서만)
+MAX_CHUNK_CHARS = 500
+HEADER_SCAN = 10  # 머리글을 찾을 앞쪽 행 수
+_NUM = re.compile(r"^[\d\s.,%:+\-/()℃]+$")
+
+
+def _filled(row: Sequence[str]) -> list[int]:
+    return [i for i, v in enumerate(row) if v]
+
+
+def find_header(rows: Sequence[Sequence[str]]) -> int | None:
+    """머리글 행: 앞쪽에서 값이 2칸 이상이고 대부분 숫자가 아닌 첫 행."""
+    for i, row in enumerate(rows[:HEADER_SCAN]):
+        cells = [row[j] for j in _filled(row)]
+        if len(cells) >= 2 and sum(not _NUM.match(c) for c in cells) >= max(2, len(cells) * 0.7):
+            return i
+    return None
+
+
+def _page_of(sheet: dict, row_index: int) -> int:
+    absolute = int(sheet.get("first_row", 1)) + row_index
+    within = sum(1 for b in sheet.get("breaks", []) if b <= absolute)
+    return int(sheet.get("start_page", 1)) + min(within, max(int(sheet.get("pages", 1)) - 1, 0))
+
+
+def _row_lines(sheet: dict) -> tuple[str, list[tuple[int, str]]]:
+    """(제목 경로, [(쪽, "머리글: 값 · …")]) — 머리글을 못 찾으면 빈 목록."""
+    rows: list[list[str]] = sheet.get("rows") or []
+    h = find_header(rows)
+    if h is None:
+        return "", []
+    header = rows[h]
+    cols = _filled(header)
+    title = next((r[_filled(r)[0]] for r in rows[:h] if len(_filled(r)) == 1), "")
+    path = PATH_SEP.join(p for p in (str(sheet.get("name", "")), title) if p)
+    lines = []
+    for i in range(h + 1, len(rows)):
+        row = rows[i]
+        pairs = [f"{header[j]}: {row[j]}" for j in cols if j < len(row) and row[j]]
+        extra = [row[j] for j in _filled(row) if j not in cols]  # 머리글 없는 칸 값
+        if pairs or extra:
+            lines.append((_page_of(sheet, i), " · ".join(pairs + extra)[:MAX_CHUNK_CHARS]))
+    return path, lines
+
+
+def sheet_chunks(sheets: Sequence[dict], start_seq: int = 0) -> list[Chunk]:
+    out: list[Chunk] = []
+    for sheet in sheets:
+        path, lines = _row_lines(sheet)
+        groups: list[tuple[int, list[str]]] = []
+        for page, line in lines:
+            last = groups[-1] if groups else None
+            if (last is None or last[0] != page or len(last[1]) >= ROWS_PER_CHUNK
+                    or sum(len(x) + 1 for x in last[1]) + len(line) > MAX_CHUNK_CHARS):  # fmt: skip
+                groups.append((page, [line]))
+            else:
+                last[1].append(line)
+        for page, buf in groups:
+            out.append(Chunk(page, start_seq + len(out), path, "\n".join(buf), CHUNK_TYPE))
+    return out
