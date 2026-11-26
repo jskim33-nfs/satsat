@@ -84,7 +84,7 @@ async function runAnswer(q, mode) {
       : `${data.not_found_text} — 검색된 근거로는 이 질문에 답할 수 없습니다. 아래 결과를 직접 확인하세요.`;
     return;
   }
-  answerStatus.textContent = `${data.seconds}초`;
+  answerStatus.textContent = data.cached ? "앞서 만든 답변" : `${data.seconds}초`;
   const byN = new Map(data.evidence.map((e) => [e.n, e]));
   for (const s of data.sentences) {
     const li = document.createElement("li");
@@ -127,17 +127,30 @@ form.addEventListener("submit", (ev) => {
   runAnswer(q, modeSel.value);
 });
 
-function fromUrl() {
+// 원본 화면에서 돌아오면 보던 위치로 (스크롤 위치 숫자만 이 탭의 sessionStorage에)
+const SCROLL_KEY = () => `satsat-scroll:${location.search}`;
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest("a[href^='/view']");
+  if (a) {
+    try { sessionStorage.setItem(SCROLL_KEY(), String(Math.round(window.scrollY))); } catch (_) { /* 저장 못 해도 동작에는 지장 없음 */ }
+  }
+});
+
+async function fromUrl() {
   const p = new URLSearchParams(location.search);
   const q = p.get("q");
   if (p.get("mode")) modeSel.value = p.get("mode");
-  if (q) {
-    qInput.value = q;
-    runSearch(q, modeSel.value);
-    runAnswer(q, modeSel.value);
-  } else {
+  if (!q) {
     answerBox.hidden = true;
+    return;
   }
+  qInput.value = q;
+  // 답변은 서버가 잠시 보관해 두므로 돌아왔을 때 다시 만들지 않고 바로 온다
+  await Promise.all([runSearch(q, modeSel.value), runAnswer(q, modeSel.value)]);
+  let y = null;
+  try { y = sessionStorage.getItem(SCROLL_KEY()); sessionStorage.removeItem(SCROLL_KEY()); } catch (_) { /* 무시 */ }
+  if (y !== null) window.scrollTo(0, Number(y));
 }
 
 window.addEventListener("popstate", fromUrl);

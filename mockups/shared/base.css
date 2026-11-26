@@ -90,7 +90,8 @@ button, input, select { font: inherit; color: inherit; }
 .answer-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .answer-head h3 { margin: 0; font-size: 15px; }
 .answer-head .note { font-size: 12px; color: var(--muted); }
-.sent { margin: 8px 0 0; line-height: 1.7; }
+.sent { margin: 8px 0 0; line-height: 1.65; font-size: 16.5px; }
+.sent .txt { font-weight: 500; }
 .sent .kind { font-size: 11px; padding: 0 5px; border-radius: var(--r-sm); margin-right: 5px; vertical-align: 1px; }
 .sent.summary .kind { background: var(--action-soft); color: var(--action); }
 .sent.quote .kind { background: var(--mark-soft); color: #6b5600; }

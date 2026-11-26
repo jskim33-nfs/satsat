@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 import threading
+import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -52,6 +54,10 @@ SECURITY_HEADERS = {
 }
 RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20}
 ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
+ANSWER_CACHE_SECONDS = (
+    600  # 같은 사용자·같은 질문은 이 시간 안에 다시 만들지 않는다 (원본 보고 돌아올 때)
+)
+ANSWER_CACHE_MAX = 64  # 메모리에만 둔다 (디스크에 쓰지 않음)
 
 
 @dataclass
@@ -64,6 +70,9 @@ class AppContext:
     answer_prompt: str = ""  # 도메인 팩 prompts/answer.md
     lock: threading.RLock = field(default_factory=threading.RLock)
     gpu_lock: threading.Lock = field(default_factory=threading.Lock)  # 답변 생성은 한 번에 하나
+    answer_cache: OrderedDict = field(
+        default_factory=OrderedDict
+    )  # (사용자, 질문, 방식) → (시각, 응답)
     limiter: auth.RateLimiter = field(default_factory=lambda: auth.RateLimiter(RATE_LIMITS))
 
 
@@ -218,7 +227,13 @@ def create_app(ctx: AppContext) -> FastAPI:
         limit(request, "answer")
         if ctx.chat is None:
             raise HTTPException(503, "답변 모델이 꺼져 있습니다.")
+        key = (s.username, body.q.strip(), body.mode)
         with ctx.lock:
+            cached = ctx.answer_cache.get(key)
+            if cached and time.monotonic() - cached[0] < ANSWER_CACHE_SECONDS:
+                ctx.answer_cache.move_to_end(key)
+                auth.audit(ctx.conn, s.username, "answer", body.q, _ip(request))
+                return cached[1] | {"cached": True}
             hits = ctx.provider.search(
                 SearchRequest(body.q, k=ANSWER_EVIDENCE_HITS, vectors=body.mode == "hybrid")
             )
@@ -234,7 +249,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                 ).fetchone()
                 if row:
                     thumbs[(e.doc_id, e.page_no)] = f"/img/{row[0]}"
-        return {
+        payload = {
             "query": body.q,
             "found": res.found,
             "not_found_text": NOT_FOUND,
@@ -255,7 +270,14 @@ def create_app(ctx: AppContext) -> FastAPI:
                 }
                 for e in res.cited
             ],  # fmt: skip
+            "cached": False,
         }
+        if not res.error:  # 모델 오류는 보관하지 않는다 (다시 시도하면 될 수 있으므로)
+            with ctx.lock:
+                ctx.answer_cache[key] = (time.monotonic(), payload)
+                while len(ctx.answer_cache) > ANSWER_CACHE_MAX:
+                    ctx.answer_cache.popitem(last=False)
+        return payload
 
     @app.get("/api/page/{doc_id}/{page_no}")
     def api_page(request: Request, doc_id: str, page_no: int) -> dict:
