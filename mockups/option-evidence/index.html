@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>샅샅 — ③ 근거 대조형</title>
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+/* ③ 근거 대조형: 왼쪽 절반 답변(문장마다 근거) + 아래 탭(근거·결과·리콜) | 오른쪽 절반 원본. 번호를 누르면 오른쪽이 그 근거로 */
+body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.topbar .searchbox { max-width: 720px; }
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(380px, 1fr) minmax(400px, 1fr); }
+.left { overflow: auto; padding: 14px 18px 32px; display: flex; flex-direction: column; gap: 12px; min-width: 0; border-right: 1px solid var(--line); }
+.left .answer { border: 0; padding: 0; background: transparent; }
+.left .answer .sent { padding: 6px 8px; border-radius: var(--r-sm); margin: 4px 0 0; cursor: default; }
+.left .answer .sent.on { background: var(--surface); box-shadow: inset 3px 0 0 var(--mark); }
+.left .answer .answer-head h3 { font-size: 17px; }
+.filterline { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; padding: 6px 12px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
+.tabs .n { font-size: 11px; margin-left: 3px; }
+.panel[hidden] { display: none !important; }
+.ev-list { display: flex; flex-direction: column; gap: 4px; }
+.ev { display: grid; grid-template-columns: 28px 44px minmax(0,1fr); gap: 8px; align-items: start; padding: 8px; border-radius: var(--r-md); cursor: pointer; border: 1px solid transparent; }
+.ev:hover { background: var(--surface); border-color: var(--line); }
+.ev.on { background: var(--surface); border-color: var(--ink); }
+.ev .thumb, .ev .thumb .page { width: 44px; }
+.ev .t { font-weight: 700; font-size: 13px; }
+.ev .m { font-size: 12px; color: var(--muted); }
+.right { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.ev-tabs { display: flex; gap: 4px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); align-items: center; flex-wrap: wrap; }
+.ev-tabs .lbl { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.right .viewer { flex: 1; }
+.viewer-side { max-height: 30%; overflow: auto; }
+.demo { font-size: 12px; }
+body.nf .answer .sent, body.nf .answer .foot { display: none; }
+body.nf .nf-box { display: block; }
+body.nf .ev-tabs, body.nf .tabs button[data-t="ev"] { display: none; }
+.nf-box { display: none; }
+@media (max-width: 900px) {
+  body { height: auto; overflow: auto; }
+  .split { grid-template-columns: 1fr; }
+  .left { border-right: 0; }
+  .right { min-height: 85vh; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<div id="top"></div>
+<main class="split">
+  <section class="left" aria-label="답변과 근거">
+    <div class="filterline"><span>좁히기:</span><div class="chips" id="chips"></div><button class="btn ghost small" type="button">필터 더 보기</button></div>
+    <div id="answer"></div>
+    <div class="nf-box"><p class="notfound"><b>자료에서 확인되지 않음.</b> 검색된 근거로는 이 질문에 답할 수 없습니다. 아래 검색 결과를 직접 확인하세요.</p></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-t="ev">답변 근거<span class="n">5</span></button>
+      <button role="tab" aria-selected="false" data-t="res">검색 결과<span class="n">128</span></button>
+      <button role="tab" aria-selected="false" data-t="rec">리콜<span class="n">1</span></button>
+      <button role="tab" aria-selected="false" data-t="his">최근 검색</button>
+    </div>
+    <div class="panel" data-p="ev"><div class="ev-list" id="ev-list"></div></div>
+    <div class="panel" data-p="res" hidden><div id="results"></div></div>
+    <div class="panel" data-p="rec" hidden><div id="recall"></div></div>
+    <div class="panel" data-p="his" hidden><div id="history"></div></div>
+    <p class="demo muted"><label><input type="checkbox" id="nf"> (목업) 답이 없는 경우 화면 보기</label></p>
+  </section>
+  <section class="right" aria-label="원본 확인">
+    <div class="ev-tabs" id="ev-tabs"><span class="lbl">근거</span></div>
+    <div class="viewer">
+      <div class="viewer-bar">
+        <span class="doc" id="v-doc"></span><span class="pg" id="v-pg"></span>
+        <button class="iconbtn" id="prev" title="앞 쪽">‹</button><button class="iconbtn" id="next" title="뒤 쪽">›</button>
+        <button class="iconbtn" id="zout" title="축소">−</button><button class="iconbtn" id="zin" title="확대">＋</button>
+      </div>
+      <div class="viewer-stage" id="stage"></div>
+      <div class="viewer-side">
+        <h4>이 쪽의 글 (형광펜 = 근거로 쓴 부분)</h4><p class="pagetext" id="v-text"></p>
+        <h4>연결된 사진·캡션</h4><div id="v-caps"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<span class="mock-note">목업 · 가상 데이터</span>
+<script src="../shared/mock.js"></script>
+<script>
+document.getElementById("top").outerHTML = topbarHTML(`<form class="searchbox" onsubmit="return false"><input type="search" value="${esc(MOCK.query)}" aria-label="검색어"><select aria-label="검색 방식"><option>키워드 + 의미</option><option>키워드만</option></select><button class="btn">검색</button></form>`);
+document.getElementById("chips").innerHTML = ["기관 SOP", "교육자료", "배터리", "2020년 이후"].map((v, i) => `<button class="chip" aria-pressed="${i === 2}">${v}</button>`).join("");
+document.getElementById("answer").innerHTML = answerHTML();
+document.getElementById("results").innerHTML = MOCK.hits.map(hitHTML).join("");
+document.getElementById("recall").innerHTML = recallHTML();
+document.getElementById("history").innerHTML = historyHTML();
+const evIds = Object.keys(MOCK.evidence);
+document.getElementById("ev-list").innerHTML = evIds.map((n) => { const e = MOCK.evidence[n], d = MOCK.docs[e.doc];
+  return `<div class="ev" data-n="${n}" tabindex="0"><span class="cite">${n}</span><div class="thumb">${pageHTML(e.doc, e.page)}</div><div><div class="t">${esc(d.title)}</div><div class="m">${gradeBadge(d)} ${e.page}쪽 · ${d.fmt}</div></div></div>`; }).join("");
+document.getElementById("ev-tabs").innerHTML += evIds.map((n) => `<button class="cite" data-n="${n}">${n}</button>`).join("");
+
+let cur = { doc: "d2", page: 12, hl: null, n: "1" }, zoom = 560;
+function view(doc, page, hl, n) {
+  cur = { doc, page, hl, n };
+  const d = MOCK.docs[doc];
+  document.getElementById("v-doc").textContent = d.title;
+  document.getElementById("v-pg").textContent = `${page} / ${d.pages}쪽`;
+  const st = document.getElementById("stage"); st.innerHTML = pageHTML(doc, page, hl); st.style.setProperty("--zoom", zoom + "px");
+  document.getElementById("v-text").innerHTML = MOCK.pageText[`${doc}:${page}`] || "이 쪽의 추출 텍스트 (가상).";
+  document.getElementById("v-caps").innerHTML = captionsHTML(`${doc}:${page}`);
+  document.querySelectorAll(".cite").forEach((c) => c.classList.toggle("active", c.dataset.n === n));
+  document.querySelectorAll(".ev").forEach((c) => c.classList.toggle("on", c.dataset.n === n));
+  document.querySelectorAll(".answer .sent").forEach((s, i) => s.classList.toggle("on", MOCK.answer[i].cites.includes(+n)));
+}
+function openEv(n) { const e = MOCK.evidence[n]; view(e.doc, e.page, e.hl, n); }
+document.addEventListener("click", (e) => {
+  const c = e.target.closest(".cite[data-n], .ev"); if (c) { openEv(c.dataset.n); return; }
+  const h = e.target.closest(".hit"); if (h) { const x = MOCK.hits[h.dataset.i]; view(x.doc, x.page, null, null); return; }
+  const t = e.target.closest(".tabs button"); if (t) {
+    document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b === t));
+    document.querySelectorAll(".panel").forEach((p) => (p.hidden = p.dataset.p !== t.dataset.t));
+  }
+});
+document.getElementById("prev").onclick = () => cur.page > 1 && view(cur.doc, cur.page - 1, null, null);
+document.getElementById("next").onclick = () => cur.page < MOCK.docs[cur.doc].pages && view(cur.doc, cur.page + 1, null, null);
+document.getElementById("zin").onclick = () => { zoom = Math.min(1100, zoom + 120); view(cur.doc, cur.page, cur.hl, cur.n); };
+document.getElementById("zout").onclick = () => { zoom = Math.max(320, zoom - 120); view(cur.doc, cur.page, cur.hl, cur.n); };
+document.getElementById("nf").onchange = (e) => {
+  document.body.classList.toggle("nf", e.target.checked);
+  // 답이 없으면 근거 탭 대신 검색 결과 탭을 연다 (화면 절반이 놀지 않게)
+  const tab = document.querySelector(`.tabs button[data-t="${e.target.checked ? "res" : "ev"}"]`); tab.click();
+  if (e.target.checked) { const x = MOCK.hits[0]; view(x.doc, x.page, null, null); } else openEv("1");
+};
+openEv("1");
+</script>
+</body>
+</html>

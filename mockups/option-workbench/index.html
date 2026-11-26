@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>샅샅 — ① 작업대형</title>
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+/* ① 작업대형: 왼쪽 좁은 칸(필터·이력) | 가운데(답변·결과) | 오른쪽(원본 뷰어). 페이지 이동 없이 대조 */
+body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.topbar .searchbox { max-width: 720px; }
+.work { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(360px, 1fr) minmax(380px, 44%); }
+.rail { border-right: 1px solid var(--line); padding: 14px 14px 24px; overflow: auto; display: flex; flex-direction: column; gap: 18px; background: #f7f8fa; }
+.rail .sec-title { font-size: 12px; color: var(--muted); font-weight: 700; margin: 0 0 6px; }
+.center { overflow: auto; padding: 14px 16px 32px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.resbar { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.resbar b { color: var(--ink); }
+.results { display: flex; flex-direction: column; gap: 2px; }
+.right { border-left: 1px solid var(--line); min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.right .viewer { flex: 1; }
+.viewer-side { max-height: 34%; overflow: auto; }
+.rail-toggle { display: none; }
+@media (max-width: 1100px) {
+  .work { grid-template-columns: minmax(320px, 1fr) minmax(340px, 48%); }
+  .rail { display: none; }
+  .rail-toggle { display: inline-grid; }
+  body.rail-open .rail { display: flex; position: fixed; z-index: 5; top: 51px; bottom: 0; left: 0; width: 260px; box-shadow: 4px 0 12px rgba(23,32,42,.12); }
+}
+@media (max-width: 760px) {
+  body { height: auto; overflow: auto; }
+  .work { grid-template-columns: 1fr; }
+  .right { border-left: 0; border-top: 1px solid var(--line); min-height: 80vh; }
+}
+</style>
+</head>
+<body>
+<div id="top"></div>
+<main class="work">
+  <aside class="rail" aria-label="필터와 이력">
+    <div><p class="sec-title">좁히기</p>
+      <div style="display:flex;flex-direction:column;gap:14px" id="facets"></div></div>
+    <div><p class="sec-title">최근 검색</p><div id="history"></div></div>
+  </aside>
+  <section class="center" aria-label="답변과 결과">
+    <div id="answer"></div>
+    <div id="recall"></div>
+    <div class="resbar"><b>결과 128쪽</b><span>용어 사전으로 넓힘: 리튬이온배터리, 열폭주, 발생가스</span><span style="margin-left:auto"><select aria-label="정렬"><option>관련도순</option><option>문서 등급순</option><option>최신순</option></select></span></div>
+    <div class="results" id="results"></div>
+  </section>
+  <section class="right" aria-label="원본 확인">
+    <div class="viewer">
+      <div class="viewer-bar">
+        <span class="doc" id="v-doc"></span>
+        <span class="pg" id="v-pg"></span>
+        <button class="iconbtn" id="prev" title="앞 쪽">‹</button>
+        <button class="iconbtn" id="next" title="뒤 쪽">›</button>
+        <button class="iconbtn" id="zout" title="축소">−</button>
+        <button class="iconbtn" id="zin" title="확대">＋</button>
+      </div>
+      <div class="viewer-stage" id="stage"></div>
+      <div class="viewer-side">
+        <h4>이 쪽의 글</h4><p class="pagetext" id="v-text"></p>
+        <h4>연결된 사진·캡션</h4><div id="v-caps"></div>
+        <p class="locked">원본 파일 내려받기는 막혀 있습니다. 렌더링된 페이지만 볼 수 있습니다.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<span class="mock-note">목업 · 가상 데이터</span>
+<script src="../shared/mock.js"></script>
+<script>
+document.getElementById("top").outerHTML = topbarHTML(`<form class="searchbox" onsubmit="return false"><button type="button" class="iconbtn rail-toggle" id="rail-btn" title="필터 열기">☰</button><input type="search" value="${esc(MOCK.query)}" aria-label="검색어"><select aria-label="검색 방식"><option>키워드 + 의미</option><option>키워드만</option></select><button class="btn">검색</button></form>`);
+document.getElementById("facets").innerHTML = facetHTML("grade", "문서 등급") + facetHTML("field", "분야") + facetHTML("year", "연도", "radio");
+document.getElementById("history").innerHTML = historyHTML();
+document.getElementById("answer").innerHTML = answerHTML();
+document.getElementById("recall").innerHTML = recallHTML();
+document.getElementById("results").innerHTML = MOCK.hits.map(hitHTML).join("");
+
+let cur = { doc: "d2", page: 12, hl: null }, zoom = 520;
+function show(doc, page, hl) {
+  cur = { doc, page, hl };
+  const d = MOCK.docs[doc];
+  document.getElementById("v-doc").textContent = d.title;
+  document.getElementById("v-pg").textContent = `${page} / ${d.pages}쪽`;
+  document.getElementById("stage").innerHTML = pageHTML(doc, page, hl);
+  document.getElementById("stage").style.setProperty("--zoom", zoom + "px");
+  const key = `${doc}:${page}`;
+  document.getElementById("v-text").innerHTML = MOCK.pageText[key] || "이 쪽의 추출 텍스트 (가상).";
+  document.getElementById("v-caps").innerHTML = captionsHTML(key);
+  document.querySelectorAll(".hit").forEach((el) => el.classList.toggle("active", MOCK.hits[el.dataset.i].doc === doc && MOCK.hits[el.dataset.i].page === page));
+}
+document.getElementById("results").addEventListener("click", (e) => { const h = e.target.closest(".hit"); if (h) { const x = MOCK.hits[h.dataset.i]; show(x.doc, x.page); } });
+document.getElementById("answer").addEventListener("click", (e) => {
+  const c = e.target.closest(".cite"); if (!c) return;
+  document.querySelectorAll(".cite").forEach((x) => x.classList.toggle("active", x.dataset.n === c.dataset.n));
+  const ev = MOCK.evidence[c.dataset.n]; show(ev.doc, ev.page, ev.hl);
+});
+document.getElementById("prev").onclick = () => cur.page > 1 && show(cur.doc, cur.page - 1);
+document.getElementById("next").onclick = () => cur.page < MOCK.docs[cur.doc].pages && show(cur.doc, cur.page + 1);
+document.getElementById("zin").onclick = () => { zoom = Math.min(1100, zoom + 120); show(cur.doc, cur.page, cur.hl); };
+document.getElementById("zout").onclick = () => { zoom = Math.max(320, zoom - 120); show(cur.doc, cur.page, cur.hl); };
+document.getElementById("rail-btn").onclick = () => document.body.classList.toggle("rail-open");
+show("d2", 12, MOCK.evidence[1].hl);
+document.querySelector('.cite[data-n="1"]').classList.add("active");
+</script>
+</body>
+</html>

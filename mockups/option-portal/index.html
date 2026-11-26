@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>샅샅 — ② 검색엔진형</title>
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+/* ② 검색엔진형: 처음엔 가운데 검색창 하나. 검색하면 위 답변 → 아래 결과 목록, 오른쪽 좁은 칸에 리콜·이력. 원본은 새 화면 */
+body:not(.searched) .topbar .brand { visibility: hidden; }
+.landing { min-height: calc(100vh - 57px); display: grid; place-items: center; padding: 24px 16px 12vh; }
+.landing-in { width: min(680px, 100%); display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.hero-logo { display: flex; align-items: center; gap: 10px; }
+.hero-logo img { width: 84px; height: 84px; filter: drop-shadow(0 2px 0 rgba(23,32,42,.25)); animation: bob 2.8s ease-in-out infinite; }
+@keyframes bob { 0%,100% { transform: translateY(0) rotate(0) } 50% { transform: translateY(-4px) rotate(-6deg) } }
+.hero-logo .word { font-size: 44px; font-weight: 900; letter-spacing: -0.05em; background: var(--ink); color: var(--mark); padding: 4px 16px 8px; border-radius: 16px; transform: rotate(-3deg); }
+.landing .tag { margin: 0; color: var(--muted); text-align: center; }
+.landing .searchbox { width: 100%; }
+.landing .searchbox input[type=search] { padding: 13px 16px; font-size: 16px; border-radius: 12px; }
+.landing .btn { border-radius: 12px; padding: 0 20px; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.examples button { border: 1px dashed var(--line); background: var(--surface); border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; }
+.examples button:hover { border-color: var(--action); color: var(--action); }
+
+.results-page { display: none; }
+body.searched .landing { display: none; }
+body.searched .results-page { display: block; }
+.rp { max-width: 1180px; margin: 0 auto; padding: 14px 16px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+.rp-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.filters { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); }
+.filters .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.filters .row > span { font-size: 12px; color: var(--muted); width: 56px; flex: none; }
+.resbar { font-size: 13px; color: var(--muted); }
+.resbar b { color: var(--ink); }
+.results .hit { grid-template-columns: 72px minmax(0,1fr); }
+.results .thumb, .results .thumb .page { width: 72px; }
+.results a.hit { color: inherit; text-decoration: none; }
+.rp-side { display: flex; flex-direction: column; gap: 14px; }
+.side-box h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.topbar .searchbox { max-width: 640px; }
+body:not(.searched) .topbar .searchbox { visibility: hidden; }
+@media (max-width: 900px) { .rp { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<section class="landing">
+  <div class="landing-in">
+    <div class="hero-logo"><img src="../shared/logo.svg" alt="샅샅 캐릭터"><span class="word">샅샅</span></div>
+    <p class="tag">파일 이름이나 정확한 용어를 몰라도 됩니다. 찾고 싶은 내용을 문장으로 적어 보세요.</p>
+    <form class="searchbox" onsubmit="go();return false"><input type="search" id="q0" placeholder="예: 부탄캔 상부경판 홈 모양별 종류" aria-label="검색어"><button class="btn">검색</button></form>
+    <div class="examples" aria-label="예시 질문">
+      <button type="button" onclick="go()">리튬이온배터리 열폭주 때 나오는 가스</button>
+      <button type="button" onclick="go()">전기적 용융흔 단면 관찰 사진</button>
+      <button type="button" onclick="go()">딤채 김치냉장고 화재</button>
+    </div>
+    <p class="tag" style="font-size:12px">색인된 자료 1,110건 · HWP·PPT·PDF·엑셀·이미지 · 마지막 색인 오늘 06:00</p>
+  </div>
+</section>
+
+<section class="results-page">
+  <div class="rp">
+    <div class="rp-main">
+      <div id="answer"></div>
+      <div class="filters" aria-label="좁히기">
+        <div class="row"><span>문서 등급</span><div class="chips" id="f-grade"></div></div>
+        <div class="row"><span>분야</span><div class="chips" id="f-field"></div></div>
+        <div class="row"><span>연도</span><div class="chips" id="f-year"></div></div>
+      </div>
+      <div class="resbar"><b>결과 128쪽</b> · 용어 사전으로 넓힘: 리튬이온배터리, 열폭주, 발생가스</div>
+      <div class="results" id="results"></div>
+    </div>
+    <aside class="rp-side">
+      <div id="recall"></div>
+      <div class="side-box"><h4>최근 검색</h4><div id="history"></div></div>
+    </aside>
+  </div>
+</section>
+<span class="mock-note">목업 · 가상 데이터 · 처음 화면 ↔ 결과 화면</span>
+<script src="../shared/mock.js"></script>
+<script>
+document.getElementById("top").outerHTML = topbarHTML(`<form class="searchbox" onsubmit="return false"><input type="search" value="${esc(MOCK.query)}" aria-label="검색어"><select aria-label="검색 방식"><option>키워드 + 의미</option><option>키워드만</option></select><button class="btn">검색</button></form>`);
+const chips = (k) => MOCK.facets[k].map(([v, n]) => `<button type="button" class="chip" aria-pressed="false">${esc(v)}<span class="n">${n}</span></button>`).join("");
+["grade", "field", "year"].forEach((k) => (document.getElementById("f-" + k).innerHTML = chips(k)));
+document.querySelector(".filters").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) c.setAttribute("aria-pressed", c.getAttribute("aria-pressed") !== "true"); });
+document.getElementById("answer").innerHTML = answerHTML();
+document.getElementById("recall").innerHTML = recallHTML();
+document.getElementById("history").innerHTML = historyHTML();
+document.getElementById("results").innerHTML = MOCK.hits.map((h, i) => hitHTML(h, i).replace("<article", `<a href="view.html?doc=${h.doc}&page=${h.page}"`).replace("</article>", "</a>").replace('class="hit"', 'class="hit"')).join("");
+document.getElementById("answer").addEventListener("click", (e) => { const c = e.target.closest(".cite"); if (!c) return; const ev = MOCK.evidence[c.dataset.n]; location.href = `view.html?doc=${ev.doc}&page=${ev.page}&n=${c.dataset.n}`; });
+function go() { document.body.classList.add("searched"); history.replaceState(null, "", "#searched"); window.scrollTo(0, 0); }
+if (location.hash === "#searched") go();
+document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); document.body.classList.remove("searched"); history.replaceState(null, "", "#"); });
+</script>
+</body>
+</html>

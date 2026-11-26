@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>샅샅 — 관리 (세 시안 공통)</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* 관리: 위 상태 요약 → 진행 막대 → 목록 표. 문서를 누르면 오른쪽에 청크 분할 확인 */
+.wrap { max-width: 1200px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.row { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }
+.box h3 { margin: 0 0 8px; font-size: 14px; }
+.kv { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; }
+.kv span:first-child { color: var(--muted); }
+.bar { height: 10px; background: var(--line-soft); border-radius: 5px; overflow: hidden; margin: 6px 0; }
+.bar i { display: block; height: 100%; background: var(--action); }
+.folder { display: flex; gap: 8px; align-items: center; }
+.folder code { flex: 1; padding: 6px 10px; background: var(--bg); border-radius: var(--r-sm); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main2 { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 700; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+tr.sel td { background: var(--action-soft); }
+tbody tr { cursor: pointer; }
+.st { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: var(--r-sm); white-space: nowrap; }
+.st.fail { background: var(--warn-soft); color: var(--warn); }
+.st.warn { background: var(--mark-soft); color: #6b5600; }
+.st.lock { background: var(--line-soft); color: var(--muted); }
+.tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.chunk { border-left: 3px solid var(--line); padding: 4px 8px; margin: 6px 0; font-size: 12px; }
+.chunk .h { color: var(--muted); font-size: 11px; }
+.chunk.ocr { border-left-color: var(--action); }
+@media (max-width: 900px) { .row { grid-template-columns: repeat(2, minmax(0,1fr)); } .main2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="#"><img src="logo.svg" alt=""><span class="word">샅샅</span></a><div class="grow"><b>관리</b> <span class="muted">· 관리자만 볼 수 있습니다</span></div><div class="meta"><span class="pill mock">목업 · 가상 데이터</span><span class="pill off">외부 모델 꺼짐</span><span>admin</span></div></header>
+<div class="wrap">
+  <div class="box"><h3>대상 폴더</h3><div class="folder"><code>E:\가상-자료\참고자료</code><button class="btn ghost small">폴더 바꾸기</button><button class="btn small">색인 실행</button></div></div>
+  <div class="box">
+    <h3>색인 진행 중 <span class="muted" style="font-weight:400;font-size:12px">· 멈춰도 다음에 이어서 처리합니다</span></h3>
+    <div class="bar"><i style="width:62%"></i></div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px"><span>파일 <b>688</b> / 1,110</span><span>쪽 <b>14,203</b></span><span>성공 <b>671</b></span><span style="color:var(--warn)">실패 <b>17</b></span><span>경과 1:12:40</span><span>남은 예상 0:44:10</span><button class="btn ghost small" style="margin-left:auto">멈추기</button></div>
+  </div>
+  <div class="row">
+    <div class="box"><h3>문서</h3><div class="kv"><span>색인 완료</span><b>1,093</b></div><div class="kv"><span>실패</span><b>17</b></div><div class="kv"><span>중복</span><b>41</b></div></div>
+    <div class="box"><h3>OCR (AI 판독)</h3><div class="kv"><span>판독</span><b>1,084쪽</b></div><div class="kv"><span>일치도 낮음</span><b>102쪽</b></div></div>
+    <div class="box"><h3>검색 색인</h3><div class="kv"><span>키워드</span><b>Kiwi BM25</b></div><div class="kv"><span>의미</span><b>Qwen3-Embedding-4B</b></div></div>
+    <div class="box"><h3>리콜 동기화</h3><div class="kv"><span>마지막</span><b>오늘 06:00</b></div><div class="kv"><span>레코드</span><b>3,412건</b></div><button class="btn ghost small" style="margin-top:6px">지금 동기화</button></div>
+  </div>
+  <div class="main2">
+    <div class="box">
+      <div class="tabs"><button class="chip" aria-pressed="true">실패 17</button><button class="chip" aria-pressed="false">품질 의심 23</button><button class="chip" aria-pressed="false">암호·DRM 4</button></div>
+      <table><thead><tr><th>파일</th><th>상태</th><th>사유</th><th>쪽</th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+    <div class="box"><h3 id="c-title">청크 분할 확인</h3><p class="muted" style="margin:0 0 6px;font-size:12px">검색 단위로 어떻게 나뉘었는지 봅니다. 파란 줄은 OCR 판독 청크.</p><div id="chunks"></div></div>
+  </div>
+</div>
+<span class="mock-note">목업 · 가상 데이터</span>
+<script>
+const rows = [
+  ["화재조사 교육 2019 (가상).hwp", "fail", "변환 실패", "한글 자동화 시간 초과 (90초)", "-"],
+  ["현장 사진 모음 (가상).pptx", "warn", "품질 의심", "빈 페이지 비율 40%", "25"],
+  ["감정서 양식 (가상).pdf", "lock", "암호 문서", "열기 암호 — 건너뜀", "-"],
+  ["배터리 시험 원자료 (가상).xls", "warn", "품질 의심", "글꼴 대체 경고 3건", "6"],
+  ["스캔 보고서 1995 (가상).pdf", "warn", "OCR 일치도 낮음", "12쪽 중 5쪽", "12"],
+];
+document.getElementById("rows").innerHTML = rows.map((r, i) => `<tr data-i="${i}"${i === 4 ? ' class="sel"' : ""}><td>${r[0]}</td><td><span class="st ${r[1]}">${r[2]}</span></td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join("");
+const chunks = [
+  ["1쪽 · 본문", "제1장 개요 > 조사 경위", "축전지실에서 발화한 화재의 조사 경위를 기록한다 …", ""],
+  ["2쪽 · 표", "제1장 개요 > 현장 상황", "| 구분 | 내용 | 위치 | 축전지실 북측 …", ""],
+  ["3쪽 · OCR", "제2장 원인 판단", "축전지 과충전으로 수소가 체류하여 착화된 것으로 판단됨 …", "ocr"],
+  ["3쪽 · 캡션", "제2장 원인 판단", "사진 2. 축전지 상부 단자 용융 상태", ""],
+];
+document.getElementById("chunks").innerHTML = chunks.map((c) => `<div class="chunk ${c[3]}"><div class="h">${c[0]} · ${c[1]}</div>${c[2]}</div>`).join("");
+document.getElementById("c-title").textContent = "청크 분할 확인 — 스캔 보고서 1995 (가상).pdf";
+document.getElementById("rows").onclick = (e) => { const tr = e.target.closest("tr"); if (!tr) return; document.querySelectorAll("#rows tr").forEach((x) => x.classList.toggle("sel", x === tr)); document.getElementById("c-title").textContent = "청크 분할 확인 — " + rows[tr.dataset.i][0]; };
+</script>
+</body>
+</html>

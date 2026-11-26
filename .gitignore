@@ -61,3 +61,7 @@ htmlcov/
 .claude/settings.local.json
 Thumbs.db
 desktop.ini
+
+# Playwright MCP 임시 파일·이 PC 전용 MCP 설정(사용자 폴더 경로 포함)
+/.playwright-mcp/
+/.mcp.json
