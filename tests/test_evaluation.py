@@ -179,11 +179,14 @@ def test_score_uses_distinct_docs_for_doc_metrics() -> None:
     assert s.doc_recall5 == 1.0 and s.mrr10 == 0.5 and s.first_doc_rank == 2
     partial = score_question("q3", "visual", pages, {"d2", "d9"}, set())
     assert partial.doc_hit5 == 1.0 and partial.doc_recall5 == 0.5  # 하나만 찾아도 Hit
-    assert s.page_recall5 == 0.0  # 쪽 기준으로는 6번째
+    assert s.page_recall5 == 0.0 and s.page_hit5 == 0.0  # 쪽 기준으로는 6번째
+    multi = score_question("q4", "visual", pages, {"d1"}, {("d1", 2), ("d1", 77), ("d1", 78)})
+    assert multi.page_hit5 == 1.0 and multi.page_recall5 == 1 / 3  # 정답 쪽이 많아도 Hit은 1
     no_pages = score_question("q2", "no_term", pages, {"d1"}, set())
     summ = summarize([s, no_pages])
     assert summ["all"].n == 2 and summ["all"].page_n == 1
     assert summ["visual"].doc_recall5 == 1.0 and summ["no_term"].page_recall5 is None
+    assert summ["all"].page_hit5 == 0.0 and summ["no_term"].page_hit5 is None
 
 
 # ───────── 평가 실행 ─────────

@@ -2,7 +2,8 @@
 
 - 문서 Hit@k (주 지표): 정답 문서 중 하나라도 상위 k개 문서에 들었는가 — 정답을 다 적지 않아도 성립
 - 문서 Recall@k: 정답 문서 중 상위 k개 문서(쪽 결과에서 처음 나온 순서)에 든 비율
-- 페이지 Recall@k: 정답 (문서, 쪽) 중 상위 k개 쪽 결과에 든 비율 — 정답 쪽이 지정된 문항만
+- 쪽 Hit@k: 정답 (문서, 쪽) 중 하나라도 상위 k개 쪽 결과에 들었는가 — 정답 쪽이 지정된 문항만
+- 페이지 Recall@k: 정답 (문서, 쪽) 중 상위 k개 쪽에 든 비율 (참고용, 정답 쪽이 많으면 낮음)
 - MRR@k: 상위 k개 문서에서 첫 정답 문서 순위의 역수 (없으면 0)
 """
 
@@ -36,6 +37,7 @@ class QuestionScore:
     type: str
     doc_hit5: float
     doc_recall5: float
+    page_hit5: float | None
     page_recall5: float | None
     mrr10: float
     first_doc_rank: int | None  # 첫 정답 문서 순위 (상위 100쪽 안에서), 없으면 None
@@ -55,6 +57,7 @@ def score_question(
         type=qtype,
         doc_hit5=float(bool(answer_docs & set(docs[:5]))),
         doc_recall5=recall_at(docs, answer_docs, 5),
+        page_hit5=float(bool(answer_pages & set(pages[:5]))) if answer_pages else None,
         page_recall5=recall_at(pages, answer_pages, 5) if answer_pages else None,
         mrr10=mrr_at(docs, answer_docs, 10),
         first_doc_rank=first,
@@ -66,6 +69,7 @@ class Summary:
     n: int
     doc_hit5: float
     doc_recall5: float
+    page_hit5: float | None
     page_recall5: float | None
     page_n: int
     mrr10: float
@@ -83,12 +87,13 @@ def summarize(scores: Iterable[QuestionScore]) -> dict[str, Summary]:
         groups[s.type].append(s)
     out: dict[str, Summary] = {}
     for name, items in groups.items():
-        paged = [s.page_recall5 for s in items if s.page_recall5 is not None]
+        paged = [s for s in items if s.page_recall5 is not None]
         out[name] = Summary(
             n=len(items),
             doc_hit5=_mean([s.doc_hit5 for s in items]),
             doc_recall5=_mean([s.doc_recall5 for s in items]),
-            page_recall5=_mean(paged) if paged else None,
+            page_hit5=_mean([s.page_hit5 or 0.0 for s in paged]) if paged else None,
+            page_recall5=_mean([s.page_recall5 or 0.0 for s in paged]) if paged else None,
             page_n=len(paged),
             mrr10=_mean([s.mrr10 for s in items]),
         )

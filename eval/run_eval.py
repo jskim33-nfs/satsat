@@ -37,7 +37,8 @@ def _pct(v: float | None) -> str:
 def print_report(rep: EvalReport) -> None:
     print(f"\n[{rep.config}] 검색 중앙값 {rep.latency_ms_median:.1f}ms")
     print(
-        f"  {'유형':<16}{'n':>4}  {'문서Hit@5':>9}  {'문서R@5':>7}  {'쪽R@5':>7} (n)  {'MRR@10':>6}"
+        f"  {'유형':<16}{'n':>4}  {'문서Hit@5':>9}  {'문서R@5':>7}"
+        f"  {'쪽Hit@5':>7} (n)  {'MRR@10':>6}"
     )
     if not rep.summary:
         print("  채점할 문항이 없습니다 (정답 문서가 있는 문항 0건).")
@@ -46,7 +47,7 @@ def print_report(rep: EvalReport) -> None:
         s = rep.summary[name]
         print(
             f"  {name:<16}{s.n:>4}  {_pct(s.doc_hit5):>9}  {_pct(s.doc_recall5):>7}"
-            f"  {_pct(s.page_recall5):>7}"
+            f"  {_pct(s.page_hit5):>7}"
             f" ({s.page_n:>2})  {s.mrr10:6.3f}"
         )
     misses = [s.id for s in rep.scores if s.doc_hit5 == 0]
