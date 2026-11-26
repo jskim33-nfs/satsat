@@ -125,7 +125,7 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 테스트 16개: 모든 경로 비로그인 차단(PRD 완료 기준 10), 잠금, 세션 만료, CSRF, PDF ID로 이미지 요청 거부, 감사 로그
   - 의존성(승인): fastapi·uvicorn·argon2-cffi, 개발용 httpx (fastapi가 opentelemetry-api를 함께 설치 — 내보내기 없음)
 
-**Week 1 완료 조건:** PRD 완료 기준 1·3·4·7·8·10 통과, 평가셋에서 기준선보다 Recall@5 상승
+**Week 1 완료 조건:** PRD 완료 기준 1·3·4·7·8·10 통과, 평가셋에서 기준선보다 문서 Hit@5 상승 (D-21)
 
 ## Week 2 — 멀티모달·답변·공개 준비
 
