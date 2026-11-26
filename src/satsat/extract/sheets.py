@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from satsat.extract.structure import PATH_SEP, Chunk
 
 CHUNK_TYPE = "sheet_row"
-ROWS_PER_CHUNK = 4  # 행 몇 개를 한 청크로 (같은 쪽 안에서만)
+ROWS_PER_CHUNK = 1  # 한 행 = 한 청크 (여러 행을 묶으면 행 하나를 묻는 질의가 희석됨, 실측)
 MAX_CHUNK_CHARS = 500
 HEADER_SCAN = 10  # 머리글을 찾을 앞쪽 행 수
 _NUM = re.compile(r"^[\d\s.,%:+\-/()℃]+$")

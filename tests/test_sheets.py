@@ -37,7 +37,10 @@ def test_rows_become_header_value_chunks_on_right_page() -> None:
     assert (
         chunks[0].text.splitlines()[0] == "물질명: 가상물질A · 인화점(℃): -20 · 폭발하한(vol%): 2.5"
     )
-    by_page = {c.page_no: c.text for c in chunks}
+    by_page: dict[int, str] = {}
+    for c in chunks:
+        by_page[c.page_no] = by_page.get(c.page_no, "") + c.text + "\n"
+    assert len(chunks) == 5  # 한 행 = 한 청크
     assert "가상물질C" in by_page[3] and "가상물질D" in by_page[4]  # 8행부터 다음 쪽
     assert "비고 메모" in by_page[4]  # 머리글 없는 칸 값도 남김
     assert "가상물질E" in by_page[4] and "인화점(℃): ·" not in by_page[4]  # 빈 칸은 생략
