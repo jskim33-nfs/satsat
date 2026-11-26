@@ -61,7 +61,7 @@
 | OCR | gemma4:31b(Ollama VLM) 주 판독 + Windows OCR 교차 확인 | [확정] D-20 |
 | 한국어 형태소 | Kiwi (kiwipiepy) + 필요시 n-gram 보조 | [권장] |
 | 키워드 검색 | BM25 (자체 구현 또는 라이브러리) | [권장] |
-| 텍스트 임베딩 | bge-m3 · Qwen3-Embedding-4B (Ollama), KURE-v3 후보 — 평가로 선택 | [검증] D-18 |
+| 텍스트 임베딩 | Qwen3-Embedding-4B (Ollama) 기본, bge-m3 색인도 유지(비교·대체용) | [확정] D-22 |
 | 벡터 저장 | 암호화 저장소의 문서별 행렬 + 메모리 numpy 전수 비교 (Qdrant는 평문 파일이라 제외) | [확정] D-18 |
 | 시각 검색 | ColPali / ColQwen 계열 | [검증] Q3 |
 | 메타 DB | SQLite + SQLCipher (DB 파일 전체 암호화) | [권장] |
