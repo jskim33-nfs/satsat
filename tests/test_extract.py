@@ -240,3 +240,43 @@ def test_pipeline_handler_with_slide_notes(storage, conn, tmp_path: Path) -> Non
         conn.execute("SELECT notes FROM page_texts WHERE page_no=2").fetchone()[0]
         == "그래프 축 설명"
     )
+
+
+def test_numeric_table_rows_are_not_running_headers() -> None:
+    """표의 숫자 행은 여러 쪽에 반복돼도 지우지 않는다 (숫자 → '#' 키가 같아지는 문제)."""
+    rows = lambda n: [(10, f"{170 + n + i}") for i in range(5)]  # noqa: E731 - 숫자뿐인 행
+    pages = [
+        P(n, (10, "합계"), (10, f"{n} 27 2 25"), *rows(n), (9, f"- {n} -")) for n in range(1, 7)
+    ]
+    texts = " ".join(c.text for c in build_chunks(pages))
+    assert "3 27 2 25" in texts
+    assert all(str(v) in texts.split() for v in (171, 173, 175, 179))  # 가운데 숫자 행 보존
+    assert "- 3 -" not in texts  # 끝줄 쪽 번호는 여전히 지움
+    assert "합계" not in texts  # 글자가 있는 반복 줄은 여전히 머리말로 본다
+
+
+@needs_font
+def test_index_reextracts_docs_from_old_extract_version(storage, conn, tmp_path: Path) -> None:
+    from satsat.index import KoreanTokenizer
+    from satsat.pipeline import reextract_stale
+
+    src = tmp_path / "원본"
+    src.mkdir()
+    make_text_pdf(src / "a.pdf", [[(10, "첫째 문서 본문입니다.")]])
+    make_text_pdf(src / "b.pdf", [[(10, "둘째 문서 본문입니다.")]])
+    tok = KoreanTokenizer()
+    sync(conn, (src,))
+    assert process_pending(conn, make_handler(storage, conn, tokenizer=tok)).done == 2
+    assert reextract_stale(storage, conn, tok) == (0, 0)  # 모두 최신 버전
+
+    old = conn.execute("SELECT sha256 FROM extractions ORDER BY sha256").fetchone()[0]
+    with conn:
+        conn.execute("UPDATE extractions SET extract_version = 0 WHERE sha256=?", (old,))
+    assert reextract_stale(storage, conn, tok) == (1, 0)
+    versions = {r[0] for r in conn.execute("SELECT extract_version FROM extractions")}
+    assert versions == {ex.EXTRACT_VERSION}
+    untokenized = conn.execute(
+        "SELECT COUNT(*) FROM chunks c LEFT JOIN chunk_tokens t ON t.chunk_id = c.id "
+        "WHERE t.chunk_id IS NULL"
+    ).fetchone()[0]
+    assert untokenized == 0

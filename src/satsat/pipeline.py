@@ -11,7 +11,7 @@ from collections.abc import Callable
 import sqlcipher3
 
 from satsat.convert.pipeline import Converter, convert_job
-from satsat.extract.pipeline import ExtractError, extract_job
+from satsat.extract.pipeline import EXTRACT_VERSION, ExtractError, extract_job
 from satsat.index.lexical import update_tokens
 from satsat.index.tokenizer import KoreanTokenizer
 from satsat.ingest.queue import FileJob, PermanentError
@@ -36,3 +36,37 @@ def make_handler(
             update_tokens(conn, tokenizer, sha=job.sha256)
 
     return handle
+
+
+def reextract_stale(
+    storage: Storage,
+    conn: sqlcipher3.Connection,
+    tokenizer: KoreanTokenizer,
+    *,
+    should_stop: Callable[[], bool] = lambda: False,
+) -> tuple[int, int]:
+    """추출 규칙(EXTRACT_VERSION)이 바뀐 뒤, 예전 버전으로 추출된 색인 문서만 다시 추출한다.
+
+    변환 결과는 그대로 쓰고 추출·토큰만 다시 한다. (다시 추출한 문서 수, 실패 수)
+    벡터는 청크 내용이 바뀐 문서만 `cli embed`가 다시 만든다.
+    """
+    shas = [
+        r[0]
+        for r in conn.execute(
+            "SELECT DISTINCT f.sha256 FROM files f JOIN extractions e ON e.sha256 = f.sha256 "
+            "WHERE f.status = 'done' AND e.extract_version != ? ORDER BY f.sha256",
+            (EXTRACT_VERSION,),
+        )
+    ]
+    done = failed = 0
+    for sha in shas:
+        if should_stop():
+            break
+        try:
+            extract_job(storage, conn, sha)
+        except ExtractError:
+            failed += 1  # 변환 결과가 없거나 깨짐 — 예전 추출 결과를 그대로 둔다
+            continue
+        update_tokens(conn, tokenizer, sha=sha)
+        done += 1
+    return done, failed

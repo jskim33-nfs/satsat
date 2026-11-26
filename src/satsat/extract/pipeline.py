@@ -19,7 +19,7 @@ from satsat.extract.pdftext import PageLines, read_pages, read_toc
 from satsat.extract.structure import build_chunks
 from satsat.store.storage import Storage
 
-EXTRACT_VERSION = 1
+EXTRACT_VERSION = 2  # 2: 숫자뿐인 줄을 머리말로 지우지 않음 (표 숫자 행 보존)
 MIN_TEXT_CHARS = 10  # 이보다 적으면 글자 레이어 없음으로 본다
 GARBLED_RATIO = 0.1
 

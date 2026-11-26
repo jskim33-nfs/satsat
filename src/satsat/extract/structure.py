@@ -21,6 +21,7 @@ MIN_CHARS = 40  # 이보다 짧은 본문 조각은 앞 청크에 붙인다
 MAX_HEADING_CHARS = 60
 MAX_HEADING_LEVELS = 4
 PATH_SEP = " > "
+PAGE_NO_EDGE = 2  # 쪽 번호로 볼 수 있는 줄: 페이지 위·아래 끝에서 이 줄 수 안쪽
 
 CAPTION_RE = re.compile(
     r"^[\[<(〈【]?\s*(사진|그림|표|도표|도면|Fig\.?|Figure|Table|Photo)\s*\.?\s*"
@@ -35,6 +36,7 @@ PAGE_NO_RE = re.compile(
 STRONG_HEADING_RE = re.compile(r"^(제\s*\d+\s*[편장절관]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\s*[.．])\s*\S")
 # 약한 번호 형식: 본문보다 조금이라도 클 때만 제목
 WEAK_HEADING_RE = re.compile(r"^(\d+(?:\.\d+){0,3}\.?|[가-하]\s*[.．]|\d+\))\s+\S")
+_LETTER_RE = re.compile(r"[^\W\d_]")  # 숫자·기호가 아닌 글자 (한글·영문 등)
 _SENTENCE_END = ("다.", "요.", "음.", "함.", "임.", "됨.", ".", "?", "!")
 
 
@@ -62,7 +64,9 @@ def running_lines(pages: list[PageLines], edge: int = 2) -> set[str]:
         edges = {
             _key(ln.text) for ln in (*lines[:n], *lines[-n:]) if len(ln.text) <= MAX_HEADING_CHARS
         }
-        counts.update(k for k in edges if k)
+        # 글자 없이 숫자·기호뿐인 줄은 머리말로 보지 않는다 — 키에서 숫자가 모두 '#'이 되어
+        # 표의 숫자 행이 통째로 지워진다 (쪽 번호는 is_page_number가 따로 거른다)
+        counts.update(k for k in edges if _LETTER_RE.search(k))
     need = max(3, len(pages) // 2)
     return {k for k, n in counts.items() if n >= need}
 
@@ -254,9 +258,11 @@ def build_chunks(
             b.set_heading(min(e.level - min_toc_level, MAX_HEADING_LEVELS - 1), e.title)
             pending.remove(e)
 
+        last = len(page.lines) - 1
         for idx, ln in enumerate(page.lines):
             text = ln.text
-            if is_page_number(text) or _key(text) in running:
+            at_edge = idx < PAGE_NO_EDGE or last - idx < PAGE_NO_EDGE  # 쪽 번호는 위·아래 끝에만
+            if (at_edge and is_page_number(text)) or _key(text) in running:
                 continue
             match = next((e for e in pending if _norm(e.title) == _norm(text)), None)
             if match:

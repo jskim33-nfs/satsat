@@ -28,7 +28,7 @@ from satsat.extract.ocr import DEFAULT_OCR_MODEL
 from satsat.index import KoreanTokenizer
 from satsat.ingest import catalog
 from satsat.ingest.queue import FileJob, process_pending
-from satsat.pipeline import make_handler
+from satsat.pipeline import make_handler, reextract_stale
 from satsat.security.keys import WindowsCredentialKeyProvider
 from satsat.store.storage import Storage
 
@@ -104,8 +104,12 @@ def cmd_index(st: Storage, settings: Settings) -> None:
             flush=True,
         )
 
-    handler = make_handler(st, conn, convert_pl.Converters(st), KoreanTokenizer())
+    tokenizer = KoreanTokenizer()
+    handler = make_handler(st, conn, convert_pl.Converters(st), tokenizer)
     report = process_pending(conn, handler, should_stop=lambda: stop["flag"], on_progress=_progress)
+    redone, refailed = reextract_stale(st, conn, tokenizer, should_stop=lambda: stop["flag"])
+    if redone or refailed:
+        print(f"추출 규칙 변경으로 다시 추출: {redone}건 · 실패 {refailed}건 (cli embed 필요)")
     print(
         f"끝: 완료 {report.done} · 실패 {report.failed} · 재시도 대기 {report.retried} · "
         f"경과 {_fmt_secs(time.perf_counter() - start)}",
