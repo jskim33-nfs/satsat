@@ -1,0 +1,250 @@
+# 용어 사전 — 기본 낱말 한영 대응
+# 전문용어 안에 부품처럼 들어가는 낱말(배터리·밸브 등)의 한국어·영문·외래어 표기를 묶는다.
+# 문서가 "배터리"로 쓰든 "battery"로 쓰든 키워드 검색에서 같은 말로 찾게 하는 용도.
+# 긴 전문용어(예: 리튬이온배터리)는 각 분야 파일에 있고, 질의에서 긴 용어가 먼저 잡힌다.
+# 상태: 초안 (2026-11-26 작성, 전문가 검토 필요)
+status: draft
+terms:
+  # ───────── 배터리 ─────────
+  - canonical: 배터리
+    synonyms: [전지, 밧데리, 바테리]
+    en: [battery, batteries]
+    category: 기본 낱말
+    note: "'전지'는 건전지·충전지까지 포함"
+
+  - canonical: 리튬이온
+    synonyms: [리튬 이온]
+    en: [lithium-ion, lithium ion, Li-ion]
+    category: 기본 낱말
+
+  - canonical: 리튬
+    en: [lithium]
+    category: 기본 낱말
+
+  - canonical: 양극
+    synonyms: [양극재, 정극]
+    en: [cathode, positive electrode]
+    category: 기본 낱말
+    note: 배터리 기준 양극 = cathode (방전 시)
+
+  - canonical: 음극
+    synonyms: [음극재, 부극]
+    en: [anode, negative electrode]
+    category: 기본 낱말
+    note: 배터리 기준 음극 = anode (방전 시)
+
+  - canonical: 전해질
+    synonyms: [전해액]
+    en: [electrolyte]
+    category: 기본 낱말
+
+  - canonical: 충전기
+    en: [charger]
+    category: 기본 낱말
+
+  # ───────── 기계·가스 설비 ─────────
+  - canonical: 밸브
+    synonyms: [벨브, 발브]
+    en: [valve, valves]
+    category: 기본 낱말
+
+  - canonical: 안전밸브
+    synonyms: [안전 밸브, 안전벨브]
+    en: [safety valve, relief valve, pressure relief valve]
+    category: 기본 낱말
+
+  - canonical: 레귤레이터
+    synonyms: [압력조정기, 압력 조정기, 조정기]
+    en: [regulator, pressure regulator]
+    category: 기본 낱말
+
+  - canonical: 노즐
+    en: [nozzle]
+    category: 기본 낱말
+
+  - canonical: 호스
+    en: [hose]
+    category: 기본 낱말
+
+  - canonical: 배관
+    synonyms: [파이프]
+    en: [pipe, piping]
+    category: 기본 낱말
+
+  - canonical: 용기
+    synonyms: [실린더, 가스용기]
+    en: [cylinder, gas cylinder]
+    category: 기본 낱말
+    note: "'용기'는 일반 그릇 뜻도 있음"
+
+  - canonical: 탱크
+    synonyms: [저장탱크]
+    en: [tank]
+    category: 기본 낱말
+
+  - canonical: 버너
+    en: [burner]
+    category: 기본 낱말
+
+  - canonical: 압축기
+    synonyms: [컴프레서, 콤프레샤, 컴프레샤]
+    en: [compressor]
+    category: 기본 낱말
+
+  - canonical: 모터
+    synonyms: [전동기]
+    en: [motor]
+    category: 기본 낱말
+
+  - canonical: 센서
+    synonyms: [감지기]
+    en: [sensor, detector]
+    category: 기본 낱말
+
+  # ───────── 전기 부품 ─────────
+  - canonical: 콘덴서
+    synonyms: [커패시터, 캐패시터, 축전기]
+    en: [capacitor, condenser]
+    category: 기본 낱말
+    note: 냉동기의 응축기(condenser)와 뜻이 겹침
+
+  - canonical: 퓨즈
+    synonyms: [휴즈]
+    en: [fuse]
+    category: 기본 낱말
+
+  - canonical: 차단기
+    synonyms: [브레이커]
+    en: [circuit breaker, breaker]
+    category: 기본 낱말
+
+  - canonical: 스위치
+    synonyms: [개폐기]
+    en: [switch]
+    category: 기본 낱말
+
+  - canonical: 릴레이
+    synonyms: [계전기]
+    en: [relay]
+    category: 기본 낱말
+
+  - canonical: 변압기
+    synonyms: [트랜스]
+    en: [transformer]
+    category: 기본 낱말
+
+  - canonical: 인버터
+    en: [inverter]
+    category: 기본 낱말
+
+  - canonical: 서모스탯
+    synonyms: [써모스탯, 온도조절기, 온도 조절기, 바이메탈]
+    en: [thermostat, bimetal]
+    category: 기본 낱말
+
+  - canonical: 서미스터
+    synonyms: [써미스터]
+    en: [thermistor]
+    category: 기본 낱말
+
+  - canonical: 플러그
+    en: [plug]
+    category: 기본 낱말
+
+  - canonical: 콘센트
+    synonyms: [접속구, 리셉터클]
+    en: [outlet, receptacle, socket]
+    category: 기본 낱말
+
+  - canonical: 전선
+    synonyms: [케이블, 배선]
+    en: [wire, cable, wiring]
+    category: 기본 낱말
+
+  - canonical: 기판
+    synonyms: [회로기판, 인쇄회로기판]
+    en: [circuit board, printed circuit board]
+    abbr: [PCB]
+    category: 기본 낱말
+
+  - canonical: 히터
+    synonyms: [발열체, 히팅코일]
+    en: [heater, heating element]
+    category: 기본 낱말
+
+  - canonical: 절연
+    synonyms: [절연체]
+    en: [insulation, insulator]
+    category: 기본 낱말
+
+  - canonical: 전압
+    en: [voltage]
+    category: 기본 낱말
+
+  - canonical: 전류
+    en: [electric current, current]
+    category: 기본 낱말
+
+  - canonical: 저항
+    synonyms: [저항기]
+    en: [resistance, resistor]
+    category: 기본 낱말
+
+  # ───────── 화재·폭발 일반 ─────────
+  - canonical: 화재
+    en: [fire]
+    category: 기본 낱말
+
+  - canonical: 폭발
+    en: [explosion, explosive]
+    category: 기본 낱말
+
+  - canonical: 연소
+    en: [combustion, burning]
+    category: 기본 낱말
+
+  - canonical: 발화
+    synonyms: [착화, 점화]
+    en: [ignition]
+    category: 기본 낱말
+
+  - canonical: 산화
+    en: [oxidation]
+    category: 기본 낱말
+
+  - canonical: 용융
+    en: [melting, molten]
+    category: 기본 낱말
+
+  - canonical: 수소
+    en: [hydrogen]
+    abbr: [H2]
+    category: 기본 낱말
+
+  - canonical: 메탄
+    en: [methane]
+    abbr: [CH4]
+    category: 기본 낱말
+
+  - canonical: 프로판
+    en: [propane]
+    category: 기본 낱말
+
+  - canonical: 부탄
+    en: [butane]
+    category: 기본 낱말
+
+  - canonical: 일산화탄소
+    en: [carbon monoxide]
+    category: 기본 낱말
+
+  - canonical: 이산화탄소
+    en: [carbon dioxide]
+    abbr: [CO2]
+    category: 기본 낱말
+
+  # ───────── 표기 흔들림 ─────────
+  - canonical: 메커니즘
+    synonyms: [매커니즘, 메카니즘, 매카니즘, 기전]
+    en: [mechanism]
+    category: 기본 낱말

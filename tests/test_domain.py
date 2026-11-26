@@ -54,6 +54,7 @@ def test_configured_pack_from_settings(tmp_path: Path) -> None:
 # 분야 용어이면서 소프트웨어 일반어이기도 한 표기 (엔진에서 다른 뜻으로 쓰임)
 _GENERAL_WORDS = {
     "어댑터",  # 엔진: 모델 어댑터 계층 / 팩: 충전 어댑터 제품
+    "파이프",  # 엔진: 처리 파이프라인 / 팩: 배관(pipe)
 }
 
 
