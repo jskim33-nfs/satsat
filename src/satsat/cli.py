@@ -110,11 +110,52 @@ def cmd_index(st: Storage, settings: Settings) -> None:
     redone, refailed = reextract_stale(st, conn, tokenizer, should_stop=lambda: stop["flag"])
     if redone or refailed:
         print(f"추출 규칙 변경으로 다시 추출: {redone}건 · 실패 {refailed}건 (cli embed 필요)")
+    if not stop["flag"]:
+        refresh_groups(conn, settings)
     print(
         f"끝: 완료 {report.done} · 실패 {report.failed} · 재시도 대기 {report.retried} · "
         f"경과 {_fmt_secs(time.perf_counter() - start)}",
         flush=True,
     )
+    conn.close()
+
+
+def refresh_groups(conn: sqlcipher3.Connection, settings: Settings) -> None:
+    """유사 중복 묶음 갱신 (토큰이 바뀐 문서만 서명을 다시 계산하고 묶음은 전체 재구성)."""
+    from satsat.domain import load_pack
+    from satsat.index.neardup import rebuild_groups, update_signatures
+
+    pack = load_pack(settings.domains_dir, settings.domain_pack)
+    n = update_signatures(conn)
+    rep = rebuild_groups(conn, pack.doc_code)
+    print(f"유사 중복: 서명 {n}건 갱신 · 묶음 {rep.groups}개 (문서 {rep.grouped_docs}건)")
+
+
+def cmd_dups(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
+    """유사 중복 묶음 보기·풀기. 파일 이름은 화면에만 (로그에 남기지 않음)."""
+    from pathlib import PureWindowsPath
+
+    from satsat.index.neardup import load_groups, split_pair
+
+    conn = st.connect()
+    if args.split:
+        a, b = args.split
+        known = {r[0] for r in conn.execute("SELECT sha256 FROM files WHERE status='done'")}
+        if a not in known or b not in known:
+            sys.exit("색인된 문서 ID(sha256 전체)를 두 개 주세요.")
+        split_pair(conn, a, b)
+        print("두 문서를 '같은 문서 아님'으로 기록했습니다.")
+    refresh_groups(conn, settings)
+    names = dict(
+        conn.execute("SELECT sha256, MIN(rel_path) FROM files WHERE status='done' GROUP BY sha256")
+    )
+    groups: dict[str, list[str]] = {}
+    for sha, gid in load_groups(conn).items():
+        groups.setdefault(gid, []).append(sha)
+    for gid, members in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        print(f"\n[{len(members)}개] 묶음 {gid[:8]}")
+        for sha in sorted(members):
+            print(f"  {sha}  {PureWindowsPath(names.get(sha, '')).name}")
     conn.close()
 
 
@@ -152,7 +193,7 @@ def cmd_embed(st: Storage, key: str) -> None:
     conn.close()
 
 
-def cmd_ocr(st: Storage, args: argparse.Namespace) -> None:
+def cmd_ocr(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
     from satsat.extract.ocr import OcrError, VlmOcr, WindowsOcr
     from satsat.extract.ocrjob import ocr_pages, pending_pages, refresh_checks
     from satsat.index.lexical import update_tokens
@@ -215,6 +256,7 @@ def cmd_ocr(st: Storage, args: argparse.Namespace) -> None:
         flush=True,
     )
     if rep.docs:
+        refresh_groups(conn, settings)
         print("벡터 검색에 반영하려면 embed 명령을 다시 실행하고 웹 서버를 다시 시작하세요.")
     conn.close()
 
@@ -339,6 +381,8 @@ def main(argv: list[str] | None = None) -> None:
     for name in ("passwd", "disable", "enable"):
         usub.add_parser(name).add_argument("name")
     usub.add_parser("list")
+    dp = sub.add_parser("dups", help="유사 중복 묶음 보기 (다시 계산)")
+    dp.add_argument("--split", nargs=2, metavar="SHA", help="두 문서를 '같은 문서 아님'으로")
     sv = sub.add_parser("serve", help="웹 서비스")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
@@ -355,9 +399,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "embed":
         cmd_embed(st, args.model)
     elif args.cmd == "ocr":
-        cmd_ocr(st, args)
+        cmd_ocr(st, settings, args)
     elif args.cmd == "user":
         cmd_user(st, args)
+    elif args.cmd == "dups":
+        cmd_dups(st, settings, args)
     elif args.cmd == "serve":
         cmd_serve(st, settings, args)
     else:

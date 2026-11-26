@@ -5,6 +5,8 @@ description: 화재·폭발·재난 조사 및 감정 업무 자료 (SOP·감정
 # 외부 소스 커넥터 (sources/<이름>.py) — 리콜 커넥터 작성 후 추가
 sources: []
 eval: eval/questions.jsonl
+# 파일 이름 속 문서 번호 (예: NFS-QI-FA-225, NFS_FA_125). 번호가 다르면 내용이 비슷해도 다른 문서로 본다
+doc_code: 'NFS[-_ ]*(?:QI[-_ ]*)?([A-Z]{2})[-_ ]*(\d{3})'
 # 검색 첫 화면에 보여 줄 예시 질문 (최대 6개)
 examples:
   - 부탄캔 상부경판 홈 형태별 종류

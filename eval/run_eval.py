@@ -21,6 +21,7 @@ from satsat.config import load_settings
 from satsat.domain import load_pack
 from satsat.evaluation import CONFIGS, EvalReport, load_questions, run_eval
 from satsat.index import KoreanTokenizer, load_lexical
+from satsat.index.neardup import load_groups
 from satsat.index.vectors import load_vectors
 from satsat.models import EMBEDDERS, make_embedder
 from satsat.search import LocalSearchProvider
@@ -68,6 +69,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--questions", type=Path, help="평가셋 경로 (기본: 팩의 eval)")
     ap.add_argument("--embedder", help=f"벡터 색인 임베딩 키 ({', '.join(EMBEDDERS)})")
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--no-groups", action="store_true", help="유사 중복 묶음 없이 문서 단위로 채점")
     args = ap.parse_args(argv)
 
     env = dict(os.environ)
@@ -103,10 +105,11 @@ def main(argv: list[str] | None = None) -> None:
         for r in conn.execute("SELECT * FROM index_info")
     }
     n_docs = len(lexical.title_shas)
+    group_of = None if args.no_groups else load_groups(conn)
     print(f"팩 {pack.name} {pack.version} · 문항 {len(questions)} · 색인 문서 {n_docs}")
 
     for cfg in configs:
-        rep = run_eval(conn, provider, questions, cfg)
+        rep = run_eval(conn, provider, questions, cfg, group_of)
         print_report(rep)
         if not args.no_save:
             RESULTS_DIR.mkdir(exist_ok=True)
@@ -116,6 +119,7 @@ def main(argv: list[str] | None = None) -> None:
                 "date": date.today().isoformat(),
                 "pack": f"{pack.name} {pack.version}",
                 "glossary_terms": len(pack.glossary),
+                "near_dup_groups": not args.no_groups,
                 "index": index_info,
                 "params": {
                     "synonym_weight": expand_mod.SYNONYM_WEIGHT,

@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 
@@ -49,8 +49,14 @@ def score_question(
     pages: Sequence[tuple[str, int]],
     answer_docs: set[str],
     answer_pages: set[tuple[str, int]],
+    group_of: Mapping[str, str] | None = None,
 ) -> QuestionScore:
-    docs = doc_ranking(pages)
+    """group_of가 있으면 문서 지표는 유사 중복 묶음 단위 (화면에서 한 카드). 쪽 지표는 그대로."""
+    if group_of:
+        docs = doc_ranking([(group_of.get(d, d), p) for d, p in pages])
+        answer_docs = {group_of.get(d, d) for d in answer_docs}
+    else:
+        docs = doc_ranking(pages)
     first = next((i for i, d in enumerate(docs, 1) if d in answer_docs), None)
     return QuestionScore(
         id=qid,

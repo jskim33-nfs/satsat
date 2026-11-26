@@ -71,6 +71,7 @@ class AppContext:
     answer_prompt: str = ""  # 도메인 팩 prompts/answer.md
     examples: tuple[str, ...] = ()  # 도메인 팩 예시 질문 (첫 화면)
     pack_title: str = ""
+    group_of: dict[str, str] = field(default_factory=dict)  # 유사 중복 묶음: sha256 → 묶음 ID
     lock: threading.RLock = field(default_factory=threading.RLock)
     gpu_lock: threading.Lock = field(default_factory=threading.Lock)  # 답변 생성은 한 번에 하나
     # 원본 보고 돌아올 때 다시 만들지 않게: 키 → (시각, 응답). 메모리에만
@@ -116,6 +117,29 @@ def _lead_evidence(cites: list[list[int]]) -> int | None:
         for n in ns:
             counts[n] = counts.get(n, 0) + 1
     return min(counts, key=lambda n: (-counts[n], n)) if counts else None
+
+
+def _group_members(ctx: AppContext, docs: set[str]) -> dict[str, list[dict]]:
+    """결과에 나온 문서의 유사 중복 묶음 → 묶음의 모든 판 (제목·형식). 2개 이상인 묶음만."""
+    gids = {ctx.group_of[d] for d in docs if d in ctx.group_of}
+    if not gids:
+        return {}
+    out: dict[str, list[dict]] = {g: [] for g in gids}
+    members = [sha for sha, g in ctx.group_of.items() if g in gids]
+    with ctx.lock:
+        names = dict(
+            ctx.conn.execute(
+                "SELECT sha256, MIN(rel_path) FROM files WHERE status='done' AND sha256 IN "
+                f"({','.join('?' * len(members))}) GROUP BY sha256",
+                members,
+            )
+        )
+    for sha in sorted(members):
+        ext = Path(names.get(sha, "")).suffix.lstrip(".").upper()
+        out[ctx.group_of[sha]].append(
+            {"doc_id": sha, "title": ctx.provider.titles.get(sha, ""), "fmt": ext}
+        )
+    return out
 
 
 def _is_public(path: str) -> bool:
@@ -263,9 +287,11 @@ def create_app(ctx: AppContext) -> FastAPI:
                     "snippet": h.snippet,
                     "snippet_source": h.snippet_source,
                     "thumb": f"/img/{h.image_ids[1]}" if len(h.image_ids) > 1 else None,
+                    "group": ctx.group_of.get(h.doc_id, h.doc_id),
                 }
                 for h in hits
             ],
+            "groups": _group_members(ctx, {h.doc_id for h in hits}),
             "cached": False,
         }
         with ctx.lock:
@@ -287,7 +313,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             hits = ctx.provider.search(
                 SearchRequest(body.q, k=ANSWER_EVIDENCE_HITS, vectors=body.mode == "hybrid")
             )
-            evidence = build_evidence(ctx.conn, hits)
+            evidence = build_evidence(ctx.conn, hits, group_of=ctx.group_of)
             auth.audit(ctx.conn, s.username, "answer", body.q, _ip(request))
         with ctx.gpu_lock:  # 모델 호출은 DB 잠금 밖에서 (검색·열람이 기다리지 않게)
             res = answer_from_evidence(body.q, evidence, ctx.chat, pack_prompt=ctx.answer_prompt)
@@ -413,6 +439,7 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
     """색인을 메모리에 올린다 (BM25, 설정에 임베딩 키가 있으면 벡터도)."""
     from satsat.domain import load_pack
     from satsat.index import KoreanTokenizer, load_lexical
+    from satsat.index.neardup import load_groups
     from satsat.index.vectors import load_vectors
     from satsat.models import make_embedder
 
@@ -438,6 +465,7 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         answer_prompt=pack.prompts.get("answer", ""),
         examples=pack.examples,
         pack_title=pack.title,
+        group_of=load_groups(conn),
     )
 
 

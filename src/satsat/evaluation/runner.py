@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import time
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import PureWindowsPath
 
@@ -100,6 +101,7 @@ def run_eval(
     provider: SearchProvider,
     questions: list[Question],
     config: str = "default",
+    group_of: Mapping[str, str] | None = None,
 ) -> EvalReport:
     if config not in CONFIGS:
         raise ValueError(f"알 수 없는 구성: {config} (가능: {', '.join(CONFIGS)})")
@@ -134,7 +136,7 @@ def run_eval(
         hits = provider.search(SearchRequest(q.question, k=RETRIEVE_PAGES, **options))
         latencies.append((time.perf_counter() - t) * 1000)
         pages = [(h.doc_id, h.page_no) for h in hits]
-        scores.append(score_question(q.id, q.type, pages, answer_docs, answer_pages))
+        scores.append(score_question(q.id, q.type, pages, answer_docs, answer_pages, group_of))
 
     latencies.sort()
     return EvalReport(

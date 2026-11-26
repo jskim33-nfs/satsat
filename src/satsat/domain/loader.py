@@ -176,6 +176,15 @@ def load_pack(domains_root: Path, name: str) -> DomainPack:
         if not _ID_RE.fullmatch(s) or not (root / "sources" / f"{s}.py").exists():
             raise PackError(f"pack.yaml sources: '{s}' 커넥터 파일(sources/{s}.py)이 없습니다.")
 
+    doc_code = manifest.get("doc_code")
+    if doc_code is not None:
+        if not isinstance(doc_code, str):
+            raise PackError("pack.yaml doc_code: 정규식 문자열이어야 합니다.")
+        try:
+            re.compile(doc_code)
+        except re.error as e:
+            raise PackError(f"pack.yaml doc_code: 정규식 오류 — {e}") from e
+
     eval_rel = manifest.get("eval")
     eval_path = (root / eval_rel).resolve() if isinstance(eval_rel, str) else None
     if eval_path is not None and root not in eval_path.parents:
@@ -194,4 +203,5 @@ def load_pack(domains_root: Path, name: str) -> DomainPack:
         sources=sources,
         eval_path=eval_path,
         examples=_str_list(manifest.get("examples"), "pack.yaml examples")[:6],
+        doc_code=doc_code,
     )

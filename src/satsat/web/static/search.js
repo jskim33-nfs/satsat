@@ -40,14 +40,21 @@ function showHome(home) {
   resultsPage.hidden = home;
 }
 
-// 쪽 결과 → 문서 묶음 (문서 순위 = 그 문서의 가장 잘 맞은 쪽 순위)
-function groupByDoc(hits) {
-  const docs = new Map();
+// 쪽 결과 → 문서 카드. 같은 내용의 여러 판(유사 중복 묶음)은 한 카드로 접는다.
+// 대표 = 그 묶음에서 가장 잘 맞은 문서, 카드의 쪽 띠는 대표 문서의 쪽만.
+function groupByDoc(hits, groups) {
+  const cards = new Map();
   for (const h of hits) {
-    if (!docs.has(h.doc_id)) docs.set(h.doc_id, { doc_id: h.doc_id, title: h.title, pages: [] });
-    docs.get(h.doc_id).pages.push(h);
+    const key = h.group || h.doc_id;
+    if (!cards.has(key)) cards.set(key, { doc_id: h.doc_id, title: h.title, pages: [], firstHit: new Map() });
+    const c = cards.get(key);
+    if (h.doc_id === c.doc_id) c.pages.push(h);
+    if (!c.firstHit.has(h.doc_id)) c.firstHit.set(h.doc_id, h);
   }
-  return [...docs.values()];
+  for (const [key, c] of cards) {
+    c.variants = (groups[key] || []).filter((m) => m.doc_id !== c.doc_id);
+  }
+  return [...cards.values()];
 }
 
 function renderDoc(d) {
@@ -72,6 +79,23 @@ function renderDoc(d) {
     snippet.textContent = h.snippet;
     ocr.hidden = h.snippet_source !== "ocr";
     for (const b of strip.children) b.setAttribute("aria-pressed", String(b.dataset.page === String(h.page_no)));
+  }
+
+  if (d.variants.length) {
+    const det = node.querySelector(".variants");
+    det.hidden = false;
+    const formats = [...new Set(d.variants.map((v) => v.fmt).filter(Boolean))].join("·");
+    det.querySelector("summary").textContent = `같은 내용의 다른 판 ${d.variants.length}건${formats ? ` (${formats})` : ""}`;
+    const ul = det.querySelector("ul");
+    for (const v of d.variants) {
+      const hit = d.firstHit.get(v.doc_id) || { doc_id: v.doc_id, page_no: 1 };
+      const a = el("a", "", v.title || "(제목 없음)");
+      a.href = viewUrl(hit);
+      const li = el("li");
+      li.append(a);
+      if (v.fmt) li.append(el("span", "fmt", v.fmt));
+      ul.append(li);
+    }
   }
 
   if (d.pages.length > 1) {
@@ -108,7 +132,7 @@ async function runSearch(q) {
     summary.textContent = e.message;
     return;
   }
-  const docs = groupByDoc(data.hits);
+  const docs = groupByDoc(data.hits, data.groups || {});
   const parts = [];
   parts.push(data.hits.length ? `문서 ${docs.length}건 · 쪽 ${data.hits.length}개` : "자료에서 찾지 못했습니다");
   if (data.expanded_terms.length) parts.push(`용어 사전으로 넓힘: ${data.expanded_terms.join(", ")}`);

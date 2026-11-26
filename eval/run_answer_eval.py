@@ -29,6 +29,7 @@ from satsat.domain import load_pack
 from satsat.evaluation import load_questions, resolve_paths
 from satsat.evaluation.runner import _norm_path
 from satsat.index import KoreanTokenizer, load_lexical
+from satsat.index.neardup import load_groups
 from satsat.index.vectors import load_vectors
 from satsat.models import EMBEDDERS, make_chat, make_embedder
 from satsat.search import LocalSearchProvider
@@ -78,6 +79,7 @@ def main(argv: list[str] | None = None) -> None:
     provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=embedder)
     resolved = resolve_paths(conn, {a.doc for q in questions for a in q.answers})
     prompt = pack.prompts.get("answer", "")
+    group_of = load_groups(conn)
     print(f"모델 {chat.model_id} · 문항 {len(questions)} · 검색 {args.embedder or '키워드만'}")
 
     rows = []
@@ -88,7 +90,7 @@ def main(argv: list[str] | None = None) -> None:
         if q.answers and not answer_docs:
             continue  # 정답 파일이 색인에 없음
         hits = provider.search(SearchRequest(q.question, k=EVIDENCE_HITS))
-        res = answer(conn, q.question, hits, chat, pack_prompt=prompt)
+        res = answer(conn, q.question, hits, chat, pack_prompt=prompt, group_of=group_of)
         written = len(res.sentences) + res.dropped
         row = {
             "id": q.id,

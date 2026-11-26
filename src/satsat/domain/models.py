@@ -78,6 +78,9 @@ class DomainPack:
     sources: tuple[str, ...]
     eval_path: Path | None
     examples: tuple[str, ...] = ()  # 검색 첫 화면의 예시 질문 (pack.yaml examples)
+    doc_code: str | None = (
+        None  # 파일 이름 속 문서 번호 정규식 — 번호가 다르면 유사 중복으로 묶지 않음
+    )
 
     def grade(self, grade_id: str) -> Grade:
         for g in self.grades:

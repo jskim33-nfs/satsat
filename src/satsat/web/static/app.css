@@ -154,6 +154,18 @@ body.home .top .brand, body.home .top .search { visibility: hidden; }
 .page-chip:hover { border-color: var(--action); color: var(--action); }
 .page-chip[aria-pressed="true"] { border-color: var(--action); box-shadow: 0 0 0 1px var(--action); color: var(--action); font-weight: 700; }
 
+/* 같은 내용의 다른 판 (유사 중복 묶음) */
+.variants { margin-top: 8px; font-size: 12px; }
+.variants summary { cursor: pointer; color: var(--muted); width: fit-content; padding: 1px 8px; border: 1px dashed var(--line); border-radius: 999px; list-style: none; }
+.variants summary::-webkit-details-marker { display: none; }
+.variants summary::before { content: "＋ "; }
+.variants[open] summary::before { content: "－ "; }
+.variants summary:hover { color: var(--action); border-color: var(--action); }
+.variants ul { margin: 6px 0 0; padding: 6px 10px; list-style: none; background: var(--bg); border-radius: var(--r-sm); display: flex; flex-direction: column; gap: 3px; }
+.variants li { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.variants li a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.variants .fmt { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; flex: none; }
+
 /* 최근 검색 */
 .history { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 6px; }
 .history a { display: block; font-size: 13px; color: var(--ink); padding: 5px 8px; border-radius: var(--r-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

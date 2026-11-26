@@ -15,7 +15,7 @@ import json
 import re
 import time
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 import sqlcipher3
@@ -119,18 +119,23 @@ def build_evidence(
     *,
     max_items: int = MAX_EVIDENCE,
     per_doc: int = MAX_PER_DOC,
+    group_of: Mapping[str, str] | None = None,
 ) -> list[Evidence]:
+    """group_of(유사 중복 묶음)가 있으면 같은 묶음의 판들은 한 문서로 센다 (같은 쪽은 한 번)."""
     out: list[Evidence] = []
     per: dict[str, int] = {}
+    seen: set[tuple[str, int]] = set()
     for h in hits:
         if len(out) >= max_items:
             break
-        if per.get(h.doc_id, 0) >= per_doc:
+        key = group_of.get(h.doc_id, h.doc_id) if group_of else h.doc_id
+        if per.get(key, 0) >= per_doc or (key, h.page_no) in seen:
             continue
         text = _page_text(conn, h)
         if not text.strip():
             continue
-        per[h.doc_id] = per.get(h.doc_id, 0) + 1
+        per[key] = per.get(key, 0) + 1
+        seen.add((key, h.page_no))
         out.append(Evidence(len(out) + 1, h.doc_id, h.page_no, h.title, text))
     return out
 
@@ -200,8 +205,9 @@ def answer(
     chat: ChatModel,
     *,
     pack_prompt: str = "",
+    group_of: Mapping[str, str] | None = None,
 ) -> AnswerResult:
-    evidence = build_evidence(conn, hits)
+    evidence = build_evidence(conn, hits, group_of=group_of)
     return answer_from_evidence(question, evidence, chat, pack_prompt=pack_prompt)
 
 
