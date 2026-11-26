@@ -150,6 +150,13 @@ def test_row_validation(row: list[str], msg: str) -> None:
         questions_from_rows([HEADER, row])
 
 
+def test_type_is_optional() -> None:
+    a, b = questions_from_rows(
+        [HEADER, ["q1", "질문", "", "a.pdf", "", "", ""], ["q2", "없는 질문", "", "", "", "", ""]]
+    )
+    assert (a.type, b.type) == ("unspecified", "no_answer")  # 정답까지 비면 자료 없음 문항
+
+
 def test_duplicate_ids_rejected() -> None:
     row = ["q1", "질문", "no_answer", "", "", "", ""]
     with pytest.raises(QuestionError, match="중복"):
@@ -170,6 +177,8 @@ def test_score_uses_distinct_docs_for_doc_metrics() -> None:
     pages = [("d1", 1), ("d1", 2), ("d1", 3), ("d1", 4), ("d1", 5), ("d2", 9)]
     s = score_question("q", "visual", pages, {"d2"}, {("d2", 9)})
     assert s.doc_recall5 == 1.0 and s.mrr10 == 0.5 and s.first_doc_rank == 2
+    partial = score_question("q3", "visual", pages, {"d2", "d9"}, set())
+    assert partial.doc_hit5 == 1.0 and partial.doc_recall5 == 0.5  # 하나만 찾아도 Hit
     assert s.page_recall5 == 0.0  # 쪽 기준으로는 6번째
     no_pages = score_question("q2", "no_term", pages, {"d1"}, set())
     summ = summarize([s, no_pages])
@@ -211,6 +220,11 @@ def test_resolve_paths(indexed) -> None:
     assert len(set(r.docs.values())) == 1
     assert r.status == {"없음.pdf": "not_found"}
     assert resolve_paths(conn, {"지침/보안 운영 지침.PDF"}).docs  # 구분자·대소문자 무시
+    # 탐색기 '경로로 복사' 형식 (따옴표 + 전체 경로)
+    root = conn.execute("SELECT source_root FROM files LIMIT 1").fetchone()[0]
+    full = f'"{root}\\지침\\보안 운영 지침.pdf"'
+    assert len(resolve_paths(conn, {full}).docs) == 1
+    assert resolve_paths(conn, {'"Z:\\딴곳\\없음.pdf"'}).status
 
 
 def test_run_eval_end_to_end(indexed) -> None:

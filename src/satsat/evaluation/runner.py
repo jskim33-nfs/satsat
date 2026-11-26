@@ -28,8 +28,9 @@ CONFIGS: dict[str, dict] = {
 
 
 def _norm_path(p: str) -> str:
-    parts = PureWindowsPath(unicodedata.normalize("NFC", p.strip())).parts
-    return "\\".join(parts).lower()
+    """탐색기 '경로로 복사'처럼 따옴표가 붙어도 된다. 드라이브 문자도 그대로 둔다(끝부분 비교)."""
+    p = unicodedata.normalize("NFC", p.strip().strip('"').strip("'").strip())
+    return "\\".join(PureWindowsPath(p).parts).lower().replace(":\\\\", ":\\")
 
 
 @dataclass(frozen=True)
@@ -41,19 +42,27 @@ class Resolved:
 
 
 def resolve_paths(conn: sqlcipher3.Connection, paths: set[str]) -> Resolved:
-    """원본 폴더 기준 경로(rel_path) 일치, 없으면 경로 끝부분이 하나만 맞을 때 그것."""
-    rows = [
-        (_norm_path(rel), sha, status)
-        for rel, sha, status in conn.execute(
-            "SELECT rel_path, sha256, status FROM files WHERE status != 'deleted'"
-        )
-    ]
-    by_rel = {rel: (sha, st) for rel, sha, st in rows}
+    """전체 경로 또는 원본 폴더 기준 경로(rel_path) 일치 → 없으면 끝부분이 하나만 맞을 때.
+
+    중복 파일(같은 내용이 이미 색인됨)의 경로도 그 문서로 인정한다.
+    """
+    live = {r[0] for r in conn.execute("SELECT sha256 FROM files WHERE status='done'")}
+    rows = []
+    by_path: dict[str, tuple[str, str]] = {}
+    for root, rel, sha, st in conn.execute(
+        "SELECT source_root, rel_path, sha256, status FROM files WHERE status != 'deleted'"
+    ):
+        if st == "duplicate" and sha in live:
+            st = "done"
+        rel_n = _norm_path(rel)
+        rows.append((rel_n, sha, st))
+        by_path.setdefault(rel_n, (sha, st))
+        by_path[_norm_path(str(PureWindowsPath(root) / rel))] = (sha, st)
     docs: dict[str, str] = {}
     status: dict[str, str] = {}
     for raw in paths:
         key = _norm_path(raw)
-        hit = by_rel.get(key)
+        hit = by_path.get(key)
         if hit is None:
             tails = [(sha, st) for rel, sha, st in rows if rel.endswith("\\" + key)]
             hit = tails[0] if len(tails) == 1 else None

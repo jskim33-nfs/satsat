@@ -1,5 +1,6 @@
 """검색 평가 지표 (EVALUATION.md 2절). 순수 함수.
 
+- 문서 Hit@k (주 지표): 정답 문서 중 하나라도 상위 k개 문서에 들었는가 — 정답을 다 적지 않아도 성립
 - 문서 Recall@k: 정답 문서 중 상위 k개 문서(쪽 결과에서 처음 나온 순서)에 든 비율
 - 페이지 Recall@k: 정답 (문서, 쪽) 중 상위 k개 쪽 결과에 든 비율 — 정답 쪽이 지정된 문항만
 - MRR@k: 상위 k개 문서에서 첫 정답 문서 순위의 역수 (없으면 0)
@@ -33,6 +34,7 @@ def mrr_at(ranked: Sequence, relevant: set, k: int) -> float:
 class QuestionScore:
     id: str
     type: str
+    doc_hit5: float
     doc_recall5: float
     page_recall5: float | None
     mrr10: float
@@ -51,6 +53,7 @@ def score_question(
     return QuestionScore(
         id=qid,
         type=qtype,
+        doc_hit5=float(bool(answer_docs & set(docs[:5]))),
         doc_recall5=recall_at(docs, answer_docs, 5),
         page_recall5=recall_at(pages, answer_pages, 5) if answer_pages else None,
         mrr10=mrr_at(docs, answer_docs, 10),
@@ -61,6 +64,7 @@ def score_question(
 @dataclass(frozen=True)
 class Summary:
     n: int
+    doc_hit5: float
     doc_recall5: float
     page_recall5: float | None
     page_n: int
@@ -82,6 +86,7 @@ def summarize(scores: Iterable[QuestionScore]) -> dict[str, Summary]:
         paged = [s.page_recall5 for s in items if s.page_recall5 is not None]
         out[name] = Summary(
             n=len(items),
+            doc_hit5=_mean([s.doc_hit5 for s in items]),
             doc_recall5=_mean([s.doc_recall5 for s in items]),
             page_recall5=_mean(paged) if paged else None,
             page_n=len(paged),

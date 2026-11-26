@@ -9,6 +9,8 @@ questions.jsonl 한 줄 = 문항 하나:
 - 정답 파일이 여럿이면 줄바꿈 또는 ';'로 나누고, 정답 페이지도 같은 순서로 ';'로 나눈다.
 - 페이지: "12,13" · "12-14" · 비우면 문서 단위만 평가.
 - 질문이 비었거나 "(예시)"로 시작하는 행은 건너뛴다.
+- 유형은 선택: 비우면 `unspecified`, 정답 파일까지 비면 `no_answer`(자료에 없는 질문).
+- 정답 파일은 아는 것 1~2개면 된다 (주 지표가 Hit@5, 빠진 정답은 판정표로 보충).
 """
 
 from __future__ import annotations
@@ -22,8 +24,9 @@ from satsat.evaluation.xlsx import read_sheet
 
 QUESTION_TYPES = (
     "exact_term", "no_term", "visual", "scanned", "image_text_link", "excel", "recall",
-    "no_answer",
+    "no_answer", "unspecified",
 )  # fmt: skip
+UNSPECIFIED = "unspecified"  # 유형은 선택 — 비우면 이것(정답도 비면 no_answer)
 SHEET_NAME = "질문"
 
 
@@ -127,6 +130,8 @@ def questions_from_rows(rows: list[list[str]]) -> list[Question]:
                 answers.append(Answer(d.replace("/", "\\"), parse_pages(p)))
             except QuestionError as e:
                 raise QuestionError(f"{qid}: {e}") from e
+        if not qtype:
+            qtype = UNSPECIFIED if answers else "no_answer"
         q = Question(
             id=qid,
             question=text,
