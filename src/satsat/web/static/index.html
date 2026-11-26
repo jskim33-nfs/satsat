@@ -4,47 +4,68 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>샅샅 — 검색</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
+<body class="home">
 <header class="top">
-  <a class="brand" href="/">샅샅</a>
+  <a class="brand" href="/" aria-label="샅샅 처음 화면"><img src="/static/logo.svg" alt=""><span class="word">샅샅</span></a>
   <form id="search-form" class="search">
-    <input id="q" type="search" placeholder="찾고 싶은 내용을 자연어로 적어 보세요" maxlength="300" required autofocus>
-    <select id="mode" title="검색 방식">
+    <input id="q" type="search" placeholder="찾고 싶은 내용을 문장으로 적어 보세요" maxlength="300" required aria-label="검색어">
+    <select id="mode" title="검색 방식" aria-label="검색 방식">
       <option value="hybrid">키워드 + 의미</option>
       <option value="keyword">키워드만</option>
     </select>
     <button type="submit">검색</button>
   </form>
   <div class="status">
-    <span id="ext-status" class="badge"></span>
-    <span id="user"></span>
+    <span id="ext-status" class="pill"></span>
+    <span id="doc-count" class="opt"></span>
+    <span id="user" class="opt"></span>
     <button id="logout" class="link">로그아웃</button>
   </div>
 </header>
-<main class="results-wrap">
-  <section id="answer" class="answer" hidden>
-    <div class="answer-head">
-      <h2>답변</h2>
-      <span class="badge ai" title="로컬 AI가 아래 검색 결과 근거 안에서만 작성합니다">AI 작성 · 근거 안에서만</span>
-      <span id="answer-model" class="ai-note"></span>
-    </div>
-    <p id="answer-status" class="ai-note"></p>
-    <ol id="answer-body" class="answer-body"></ol>
-    <div id="answer-cites" class="cites"></div>
-    <p class="ai-note">「원문 인용」은 근거의 글자와 같음을 확인한 문장, 「AI 요약」은 AI가 정리한 문장입니다. 번호를 누르면 근거 페이지가 열립니다.</p>
-  </section>
-  <p id="summary" class="summary"></p>
-  <ol id="results" class="results"></ol>
-</main>
+
+<section id="landing" class="landing">
+  <div class="landing-in">
+    <div class="hero-logo"><img src="/static/logo.svg" alt="샅샅 캐릭터"><span class="word">샅샅</span></div>
+    <p class="tag">파일 이름이나 정확한 용어를 몰라도 됩니다. 찾고 싶은 내용을 문장으로 적어 보세요.</p>
+    <form id="landing-form" class="search">
+      <input id="q0" type="search" placeholder="찾고 싶은 내용을 문장으로 적어 보세요" maxlength="300" required aria-label="검색어" autofocus>
+      <button type="submit">검색</button>
+    </form>
+    <div id="examples" class="examples" aria-label="예시 질문"></div>
+    <p id="facts" class="facts"></p>
+  </div>
+</section>
+
+<div id="results-page" class="rp" hidden>
+  <div class="rp-main">
+    <section id="answer" class="answer" hidden aria-label="답변">
+      <div class="answer-head">
+        <h2>답변</h2>
+        <span class="badge ai" title="로컬 AI가 아래 검색 결과 근거 안에서만 작성합니다">AI 작성 · 근거 안에서만</span>
+        <span id="answer-model" class="ai-note"></span>
+      </div>
+      <p id="answer-status" class="ai-note"></p>
+      <ol id="answer-body" class="answer-body"></ol>
+      <div id="answer-cites" class="cites"></div>
+      <p class="foot">「원문 인용」은 근거의 글자와 같음을 확인한 문장, 「AI 요약」은 AI가 정리한 문장입니다. 번호를 누르면 근거 페이지가 열립니다.</p>
+    </section>
+    <p id="summary" class="summary"></p>
+    <ol id="results" class="results"></ol>
+  </div>
+  <aside class="rp-side">
+    <div class="side-box"><h3>최근 검색</h3><ul id="history" class="history"></ul></div>
+  </aside>
+</div>
+
 <template id="hit-tpl">
   <li class="hit">
     <a class="thumb-link"><img class="thumb" alt="페이지 미리보기" loading="lazy"></a>
-    <div class="hit-body">
+    <div>
       <a class="hit-title"></a>
-      <div class="hit-meta"></div>
-      <span class="badge ai ocr-badge" hidden title="원문이 아니라 AI가 페이지 이미지에서 읽은 글자입니다">OCR(AI 판독)</span>
+      <div class="hit-meta"><span class="pg"></span><span class="badge ai ocr-badge" hidden title="원문이 아니라 AI가 페이지 이미지에서 읽은 글자입니다">OCR(AI 판독)</span></div>
       <p class="snippet"></p>
     </div>
   </li>

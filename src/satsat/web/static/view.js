@@ -1,13 +1,36 @@
 "use strict";
+// 원본 확인 화면: 페이지 이미지·확대·앞뒤 쪽·쪽 띠·이 쪽의 글. 서버 값은 textContent로만.
 const params = new URLSearchParams(location.search);
 const docId = params.get("doc") || "";
+const citeNo = params.get("n");
 let pageNo = parseInt(params.get("page") || "1", 10);
+const citedPage = pageNo;
 let zoom = 1.0;
 const img = document.getElementById("page-img");
 
 function applyZoom() {
   img.style.width = `${Math.round(zoom * 100)}%`;
   document.getElementById("zoom-label").textContent = `${Math.round(zoom * 100)}%`;
+}
+
+function renderStrip(items, current) {
+  const strip = document.getElementById("strip");
+  strip.replaceChildren();
+  for (const it of items) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.title = `${it.page_no}쪽`;
+    b.setAttribute("aria-current", String(it.page_no === current));
+    const t = document.createElement("img");
+    t.src = it.thumb;
+    t.alt = `${it.page_no}쪽`;
+    t.loading = "lazy";
+    b.append(t);
+    b.addEventListener("click", () => load(it.page_no));
+    strip.append(b);
+  }
+  const cur = strip.querySelector("[aria-current='true']");
+  if (cur) cur.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
 async function load(no) {
@@ -24,6 +47,9 @@ async function load(no) {
   document.getElementById("page-label").textContent = `${p.page_no} / ${p.page_count}쪽`;
   img.src = p.image;
   document.getElementById("page-text").textContent = p.text || "(이 쪽에는 추출된 텍스트가 없습니다)";
+  const note = document.getElementById("cited-note");
+  note.hidden = !(citeNo && p.page_no === citedPage);
+  if (!note.hidden) note.textContent = `답변의 근거 [${citeNo}]로 쓰인 쪽입니다. 답변 문장과 아래 글·이미지를 대조해 보세요.`;
   const ocrBox = document.getElementById("ocr-box");
   ocrBox.hidden = !p.ocr;
   if (p.ocr) {
@@ -39,6 +65,7 @@ async function load(no) {
   document.getElementById("page-notes").textContent = p.notes;
   document.getElementById("prev").disabled = p.prev === null;
   document.getElementById("next").disabled = p.next === null;
+  renderStrip(p.strip || [], p.page_no);
   const u = new URLSearchParams(location.search);
   u.set("page", String(p.page_no));
   history.replaceState(null, "", `/view?${u}`);
@@ -53,6 +80,7 @@ document.getElementById("back").addEventListener("click", () => {
   location.href = back.startsWith("?") ? `/${back}` : "/";
 });
 document.addEventListener("keydown", (ev) => {
+  if (ev.target.closest("input, select, textarea")) return;
   if (ev.key === "ArrowLeft" && pageNo > 1) load(pageNo - 1);
   if (ev.key === "ArrowRight") load(pageNo + 1);
 });

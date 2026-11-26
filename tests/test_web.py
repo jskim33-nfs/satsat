@@ -97,7 +97,7 @@ def test_every_route_requires_login(client, ctx) -> None:
 def test_static_has_no_data(client) -> None:
     names = {p.name for p in STATIC_DIR.iterdir()}
     assert names <= {"login.html", "index.html", "view.html", "app.css", "common.js",
-                     "login.js", "search.js", "view.js"}  # fmt: skip
+                     "login.js", "search.js", "view.js", "logo.svg"}  # fmt: skip
     for p in STATIC_DIR.glob("*.js"):
         assert "innerHTML" not in p.read_text(encoding="utf-8")  # XSS 방지: textContent만
 
@@ -189,6 +189,23 @@ def test_search_page_image_and_audit(client, ctx) -> None:
     assert actions[:1] == ["login"] and "search" in actions and "view" in actions
     q = ctx.conn.execute("SELECT target FROM audit_log WHERE action='search'").fetchone()[0]
     assert q == "접근통제 정책"
+
+
+def test_history_is_per_user_and_page_strip(client, ctx) -> None:
+    _login(client)
+    for q in ("접근통제 정책", "회의 일정", "접근통제 정책"):
+        client.get("/api/search", params={"q": q, "mode": "keyword"})
+    items = [it["q"] for it in client.get("/api/history").json()["items"]]
+    assert items == ["접근통제 정책", "회의 일정"]  # 최근 순, 중복 없음
+    sha = ctx.conn.execute("SELECT sha256 FROM pages LIMIT 1").fetchone()[0]
+    strip = client.get(f"/api/page/{sha}/1").json()["strip"]
+    assert [s["page_no"] for s in strip] == [1, 2] and strip[0]["thumb"].startswith("/img/")
+    assert client.get(strip[1]["thumb"]).status_code == 200  # 쪽 띠 썸네일도 열림
+    client.post("/api/logout", headers=H)
+    _login(client, "admin", ADMIN_PW)
+    assert client.get("/api/history").json()["items"] == []  # 남의 검색어는 안 보임
+    ctx.examples = ("예시 질문 하나",)
+    assert client.get("/api/me").json()["examples"] == ["예시 질문 하나"]
 
 
 def test_only_page_images_are_served(client, ctx) -> None:

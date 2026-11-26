@@ -1,22 +1,42 @@
 "use strict";
+// 검색 화면 (D-24 ② 검색엔진형): 처음엔 가운데 검색창, 검색하면 답변 → 결과 목록 + 최근 검색.
+// XSS 방지: 서버 값은 textContent로만 넣는다 (HTML 문자열로 넣지 않음).
 const form = document.getElementById("search-form");
 const qInput = document.getElementById("q");
 const modeSel = document.getElementById("mode");
+const landingForm = document.getElementById("landing-form");
+const q0 = document.getElementById("q0");
+const landing = document.getElementById("landing");
+const resultsPage = document.getElementById("results-page");
 const list = document.getElementById("results");
 const summary = document.getElementById("summary");
 const tpl = document.getElementById("hit-tpl");
-
 const answerBox = document.getElementById("answer");
 const answerStatus = document.getElementById("answer-status");
 const answerBody = document.getElementById("answer-body");
 const answerCites = document.getElementById("answer-cites");
 const answerModel = document.getElementById("answer-model");
+const historyList = document.getElementById("history");
 let answerEnabled = false;
 let answerSeq = 0; // 새 검색을 하면 늦게 온 이전 답변은 버린다
 
-function viewUrl(hit) {
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function viewUrl(hit, n) {
   const back = encodeURIComponent(location.search);
-  return `/view?doc=${hit.doc_id}&page=${hit.page_no}&back=${back}`;
+  const cite = n ? `&n=${n}` : "";
+  return `/view?doc=${hit.doc_id}&page=${hit.page_no}${cite}&back=${back}`;
+}
+
+function showHome(home) {
+  document.body.classList.toggle("home", home);
+  landing.hidden = !home;
+  resultsPage.hidden = home;
 }
 
 async function runSearch(q, mode) {
@@ -29,10 +49,13 @@ async function runSearch(q, mode) {
     summary.textContent = e.message;
     return;
   }
-  const terms = data.expanded_terms.length ? ` · 용어 사전: ${data.expanded_terms.join(", ")}` : "";
-  summary.textContent = data.hits.length
-    ? `결과 ${data.hits.length}쪽${terms}`
-    : `자료에서 찾지 못했습니다${terms}`;
+  summary.replaceChildren();
+  if (data.hits.length) {
+    summary.append(el("b", "", `결과 ${data.hits.length}쪽`));
+  } else {
+    summary.append("자료에서 찾지 못했습니다");
+  }
+  if (data.expanded_terms.length) summary.append(` · 용어 사전으로 넓힘: ${data.expanded_terms.join(", ")}`);
   for (const h of data.hits) {
     const node = tpl.content.cloneNode(true);
     const url = viewUrl(h);
@@ -43,7 +66,7 @@ async function runSearch(q, mode) {
     const title = node.querySelector(".hit-title");
     title.href = url;
     title.textContent = h.title || "(제목 없음)";
-    node.querySelector(".hit-meta").textContent = `${h.page_no}쪽 · 순위 ${h.rank}`;
+    node.querySelector(".pg").textContent = `${h.page_no}쪽`;
     node.querySelector(".snippet").textContent = h.snippet;
     node.querySelector(".ocr-badge").hidden = h.snippet_source !== "ocr";
     list.appendChild(node);
@@ -51,11 +74,9 @@ async function runSearch(q, mode) {
 }
 
 function citeLink(e) {
-  const a = document.createElement("a");
-  a.className = "cite";
-  a.href = viewUrl(e);
-  a.textContent = `[${e.n}]`;
-  a.title = `${e.title} · ${e.page_no}쪽`;
+  const a = el("a", "cite", String(e.n));
+  a.href = viewUrl(e, e.n);
+  a.title = `근거 ${e.n}: ${e.title} · ${e.page_no}쪽`;
   return a;
 }
 
@@ -87,45 +108,58 @@ async function runAnswer(q, mode) {
   answerStatus.textContent = data.cached ? "앞서 만든 답변" : `${data.seconds}초`;
   const byN = new Map(data.evidence.map((e) => [e.n, e]));
   for (const s of data.sentences) {
-    const li = document.createElement("li");
-    li.className = s.kind === "quote" ? "sent quote" : "sent summary";
-    const tag = document.createElement("span");
-    tag.className = "kind";
-    tag.textContent = s.kind === "quote" ? "원문 인용" : "AI 요약";
-    const text = document.createElement("span");
-    text.className = "sent-text";
-    text.textContent = s.text;
-    li.append(tag, text);
-    for (const n of s.evidence) if (byN.has(n)) li.append(" ", citeLink(byN.get(n)));
+    const li = el("li", s.kind === "quote" ? "sent quote" : "sent summary");
+    li.append(el("span", "kind", s.kind === "quote" ? "원문 인용" : "AI 요약"), el("span", "sent-text", s.text));
+    for (const n of s.evidence) if (byN.has(n)) li.append(citeLink(byN.get(n)));
     answerBody.appendChild(li);
   }
   for (const e of data.evidence) {
-    const row = document.createElement("a");
-    row.className = "cite-row";
-    row.href = viewUrl(e);
+    const row = el("a", "cite-row");
+    row.href = viewUrl(e, e.n);
     if (e.thumb) {
-      const img = document.createElement("img");
+      const img = el("img");
       img.src = e.thumb;
       img.alt = "";
       img.loading = "lazy";
       row.appendChild(img);
     }
-    const label = document.createElement("span");
-    label.textContent = `[${e.n}] ${e.title || "(제목 없음)"} · ${e.page_no}쪽`;
-    row.appendChild(label);
+    row.append(el("b", "", `[${e.n}]`), el("span", "", `${e.title || "(제목 없음)"} · ${e.page_no}쪽`));
     answerCites.appendChild(row);
   }
 }
 
-form.addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  const q = qInput.value.trim();
+async function loadHistory() {
+  let data;
+  try {
+    data = await api("/api/history");
+  } catch (_) {
+    return;
+  }
+  historyList.replaceChildren();
+  if (!data.items.length) {
+    historyList.append(el("li", "empty", "아직 검색한 내용이 없습니다."));
+    return;
+  }
+  for (const it of data.items) {
+    const a = el("a", "", it.q);
+    a.href = `/?${new URLSearchParams({ q: it.q, mode: modeSel.value })}`;
+    a.title = it.q;
+    const li = el("li");
+    li.append(a);
+    historyList.append(li);
+  }
+}
+
+function submitQuery(q) {
+  q = q.trim();
   if (!q) return;
   const params = new URLSearchParams({ q, mode: modeSel.value });
   history.pushState(null, "", `/?${params}`);
-  runSearch(q, modeSel.value);
-  runAnswer(q, modeSel.value);
-});
+  fromUrl();
+}
+
+form.addEventListener("submit", (ev) => { ev.preventDefault(); submitQuery(qInput.value); });
+landingForm.addEventListener("submit", (ev) => { ev.preventDefault(); submitQuery(q0.value); });
 
 // 원본 화면에서 돌아오면 보던 위치로 (스크롤 위치 숫자만 이 탭의 sessionStorage에)
 const SCROLL_KEY = () => `satsat-scroll:${location.search}`;
@@ -142,20 +176,33 @@ async function fromUrl() {
   const q = p.get("q");
   if (p.get("mode")) modeSel.value = p.get("mode");
   if (!q) {
-    answerBox.hidden = true;
+    showHome(true);
+    q0.focus();
     return;
   }
+  showHome(false);
   qInput.value = q;
   // 답변은 서버가 잠시 보관해 두므로 돌아왔을 때 다시 만들지 않고 바로 온다
   await Promise.all([runSearch(q, modeSel.value), runAnswer(q, modeSel.value)]);
+  loadHistory();
   let y = null;
   try { y = sessionStorage.getItem(SCROLL_KEY()); sessionStorage.removeItem(SCROLL_KEY()); } catch (_) { /* 무시 */ }
-  if (y !== null) window.scrollTo(0, Number(y));
+  window.scrollTo(0, y !== null ? Number(y) : 0);
 }
 
 window.addEventListener("popstate", fromUrl);
 initHeader().then((me) => {
   answerEnabled = Boolean(me.answer_model);
-  answerModel.textContent = me.answer_model ? `모델: ${me.answer_model}` : "";
+  answerModel.textContent = me.answer_model ? `모델 ${me.answer_model}` : "";
+  document.getElementById("doc-count").textContent = `문서 ${me.documents.toLocaleString("ko-KR")}건`;
+  document.getElementById("facts").textContent =
+    `색인된 자료 ${me.documents.toLocaleString("ko-KR")}건${me.pack_title ? ` · ${me.pack_title}` : ""}`;
+  const ex = document.getElementById("examples");
+  for (const text of me.examples || []) {
+    const b = el("button", "", text);
+    b.type = "button";
+    b.addEventListener("click", () => submitQuery(text));
+    ex.append(b);
+  }
   fromUrl();
 });

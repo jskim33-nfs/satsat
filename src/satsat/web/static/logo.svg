@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="샅샅 캐릭터">
+  <!-- 스티커 테두리 -->
+  <circle cx="27" cy="27" r="22" fill="#fff"/>
+  <path d="M41 41 L56 56" stroke="#fff" stroke-width="15" stroke-linecap="round"/>
+  <!-- 손잡이 -->
+  <path d="M41 41 L55 55" stroke="#17202A" stroke-width="9" stroke-linecap="round"/>
+  <path d="M42.5 42.5 L54 54" stroke="#1E4C8A" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- 돋보기 몸 -->
+  <circle cx="27" cy="27" r="18.5" fill="#FFE14D" stroke="#17202A" stroke-width="3.5"/>
+  <!-- 렌즈 반짝 -->
+  <path d="M15.5 21 Q18 14.5 24.5 13" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <!-- 눈 (한쪽을 곁눈질 — 두리번) -->
+  <ellipse cx="21.5" cy="28" rx="3" ry="3.8" fill="#17202A"/>
+  <ellipse cx="32.5" cy="28" rx="3" ry="3.8" fill="#17202A"/>
+  <circle cx="22.6" cy="26.6" r="1.1" fill="#fff"/>
+  <circle cx="33.6" cy="26.6" r="1.1" fill="#fff"/>
+  <!-- 볼 -->
+  <ellipse cx="16.5" cy="34" rx="2.8" ry="1.7" fill="#FF9DA8"/>
+  <ellipse cx="37.5" cy="34" rx="2.8" ry="1.7" fill="#FF9DA8"/>
+  <!-- 입 -->
+  <path d="M25 34.5 Q27 36.6 29 34.5" stroke="#17202A" stroke-width="2" stroke-linecap="round" fill="none"/>
+</svg>

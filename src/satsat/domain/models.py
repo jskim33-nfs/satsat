@@ -77,6 +77,7 @@ class DomainPack:
     prompts: dict[str, str]
     sources: tuple[str, ...]
     eval_path: Path | None
+    examples: tuple[str, ...] = ()  # 검색 첫 화면의 예시 질문 (pack.yaml examples)
 
     def grade(self, grade_id: str) -> Grade:
         for g in self.grades:

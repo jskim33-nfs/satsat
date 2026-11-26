@@ -193,4 +193,5 @@ def load_pack(domains_root: Path, name: str) -> DomainPack:
         prompts=prompts,
         sources=sources,
         eval_path=eval_path,
+        examples=_str_list(manifest.get("examples"), "pack.yaml examples")[:6],
     )

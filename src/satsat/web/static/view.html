@@ -4,32 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>샅샅 — 원본 확인</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/">샅샅</a>
-  <div class="view-title"><span id="doc-title"></span> <span id="page-label" class="hit-meta"></span></div>
+  <a class="brand" href="/" aria-label="샅샅 처음 화면"><img src="/static/logo.svg" alt=""><span class="word">샅샅</span></a>
   <div class="status">
-    <span id="ext-status" class="badge"></span>
-    <span id="user"></span>
+    <span id="ext-status" class="pill"></span>
+    <span id="user" class="opt"></span>
     <button id="logout" class="link">로그아웃</button>
   </div>
 </header>
+<div class="view-bar">
+  <button id="back" class="iconbtn" type="button">‹ 결과로 돌아가기</button>
+  <span id="doc-title" class="doc"></span>
+  <span id="page-label" class="pg"></span>
+  <button id="prev" class="iconbtn" type="button" title="앞 쪽 (←)">‹</button>
+  <button id="next" class="iconbtn" type="button" title="다음 쪽 (→)">›</button>
+  <button id="zoom-out" class="iconbtn" type="button" title="축소">−</button>
+  <span id="zoom-label" class="pg">100%</span>
+  <button id="zoom-in" class="iconbtn" type="button" title="확대">＋</button>
+</div>
 <main class="viewer">
   <section class="page-pane">
-    <div class="page-tools">
-      <button id="prev">◀ 앞 쪽</button>
-      <button id="next">다음 쪽 ▶</button>
-      <button id="zoom-out">－</button>
-      <span id="zoom-label">100%</span>
-      <button id="zoom-in">＋</button>
-      <button id="back">검색 결과로</button>
-    </div>
     <div class="page-scroll"><img id="page-img" alt="페이지 이미지"></div>
+    <nav id="strip" class="strip" aria-label="앞뒤 쪽"></nav>
   </section>
   <aside class="text-pane">
-    <h2>이 쪽의 텍스트 <small>(원문 추출)</small></h2>
+    <div id="cited-note" class="cited-note" hidden></div>
+    <h2>이 쪽의 글 (원문 추출)</h2>
     <pre id="page-text"></pre>
     <div id="ocr-box" hidden>
       <h2>OCR(AI 판독) <span id="ocr-agree" class="badge ai"></span></h2>
@@ -40,6 +44,7 @@
       <h2>발표자 노트</h2>
       <pre id="page-notes"></pre>
     </div>
+    <p class="locked">원본 파일 내려받기는 막혀 있습니다. 렌더링된 페이지만 볼 수 있습니다.</p>
   </aside>
 </main>
 <script src="/static/common.js"></script>

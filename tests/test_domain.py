@@ -151,3 +151,9 @@ def test_grades_validation(tmp_path: Path) -> None:
     (root / "grades.yaml").unlink()
     with pytest.raises(PackError, match="최소 1개"):
         load_pack(tmp_path, "demo")
+
+
+def test_pack_examples_are_loaded() -> None:
+    pack = load_pack(DOMAINS, "fire-investigation")
+    assert 1 <= len(pack.examples) <= 6
+    assert load_pack(DOMAINS, "_template").examples == ()  # 예시가 없어도 동작

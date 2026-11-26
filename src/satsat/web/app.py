@@ -52,6 +52,8 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
     "Strict-Transport-Security": "max-age=31536000",
 }
+HISTORY_MAX = 8
+PAGE_STRIP = 4  # 원본 화면 쪽 띠: 앞뒤로 이만큼
 RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20}
 ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
 ANSWER_CACHE_SECONDS = (
@@ -68,6 +70,8 @@ class AppContext:
     provider: LocalSearchProvider
     chat: ChatModel | None = None  # 답변 모델 (None이면 답변 끔)
     answer_prompt: str = ""  # 도메인 팩 prompts/answer.md
+    examples: tuple[str, ...] = ()  # 도메인 팩 예시 질문 (첫 화면)
+    pack_title: str = ""
     lock: threading.RLock = field(default_factory=threading.RLock)
     gpu_lock: threading.Lock = field(default_factory=threading.Lock)  # 답변 생성은 한 번에 하나
     answer_cache: OrderedDict = field(
@@ -184,7 +188,21 @@ def create_app(ctx: AppContext) -> FastAPI:
             "documents": len(p.titles),
             "vectors": p.vectors.model_id if p.vectors is not None else None,
             "answer_model": ctx.chat.model_id if ctx.chat is not None else None,
+            "pack_title": ctx.pack_title,
+            "examples": list(ctx.examples),
         }
+
+    @app.get("/api/history")
+    def api_history(request: Request) -> dict:
+        """본인의 최근 검색어 (감사 로그에서, 다른 사용자 것은 보이지 않음)."""
+        s = session_of(request)
+        with ctx.lock:
+            rows = ctx.conn.execute(
+                "SELECT target, MAX(ts) FROM audit_log WHERE username=? AND action='search' "
+                "AND target IS NOT NULL GROUP BY target ORDER BY MAX(ts) DESC LIMIT ?",
+                (s.username, HISTORY_MAX),
+            ).fetchall()
+        return {"items": [{"q": q, "ts": ts} for q, ts in rows]}
 
     # ───────── 검색·열람 ─────────
 
@@ -303,6 +321,12 @@ def create_app(ctx: AppContext) -> FastAPI:
                 (doc_id, page_no),
             ).fetchone()
             ocr = page_ocr_info(ctx.conn, doc_id, page_no)
+            lo = max(1, page_no - PAGE_STRIP)
+            strip = ctx.conn.execute(
+                "SELECT page_no, thumb_id FROM pages WHERE sha256=? AND page_no BETWEEN ? AND ? "
+                "ORDER BY page_no",
+                (doc_id, lo, lo + PAGE_STRIP * 2),
+            ).fetchall()
             auth.audit(ctx.conn, s.username, "view", f"{doc_id}:{page_no}", _ip(request))
         return {
             "doc_id": doc_id,
@@ -315,6 +339,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             "text": text[0] if text else "",
             "notes": (text[1] or "") if text else "",
             "ocr": ocr,  # AI 판독 결과 (원문 아님) 또는 null
+            "strip": [{"page_no": n, "thumb": f"/img/{t}"} for n, t in strip],
             "prev": page_no - 1 if page_no > 1 else None,
             "next": page_no + 1 if page_no < count else None,
         }
@@ -373,7 +398,14 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
 
         chat = make_chat(settings, settings.answer_model)  # 외부 모델은 설정이 꺼져 있으면 예외
     return AppContext(
-        settings, storage, conn, provider, chat=chat, answer_prompt=pack.prompts.get("answer", "")
+        settings,
+        storage,
+        conn,
+        provider,
+        chat=chat,
+        answer_prompt=pack.prompts.get("answer", ""),
+        examples=pack.examples,
+        pack_title=pack.title,
     )
 
 
