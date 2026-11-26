@@ -6,6 +6,14 @@ const list = document.getElementById("results");
 const summary = document.getElementById("summary");
 const tpl = document.getElementById("hit-tpl");
 
+const answerBox = document.getElementById("answer");
+const answerStatus = document.getElementById("answer-status");
+const answerBody = document.getElementById("answer-body");
+const answerCites = document.getElementById("answer-cites");
+const answerModel = document.getElementById("answer-model");
+let answerEnabled = false;
+let answerSeq = 0; // 새 검색을 하면 늦게 온 이전 답변은 버린다
+
 function viewUrl(hit) {
   const back = encodeURIComponent(location.search);
   return `/view?doc=${hit.doc_id}&page=${hit.page_no}&back=${back}`;
@@ -42,6 +50,73 @@ async function runSearch(q, mode) {
   }
 }
 
+function citeLink(e) {
+  const a = document.createElement("a");
+  a.className = "cite";
+  a.href = viewUrl(e);
+  a.textContent = `[${e.n}]`;
+  a.title = `${e.title} · ${e.page_no}쪽`;
+  return a;
+}
+
+async function runAnswer(q, mode) {
+  if (!answerEnabled) return;
+  const seq = ++answerSeq;
+  answerBox.hidden = false;
+  answerBody.replaceChildren();
+  answerCites.replaceChildren();
+  answerStatus.textContent = "근거를 읽고 답변을 쓰는 중… (수십 초 걸릴 수 있습니다)";
+  let data;
+  try {
+    data = await api("/api/answer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Satsat": "1" },
+      body: JSON.stringify({ q, mode }),
+    });
+  } catch (e) {
+    if (seq === answerSeq) answerStatus.textContent = `답변 실패: ${e.message}`;
+    return;
+  }
+  if (seq !== answerSeq) return;
+  if (!data.found) {
+    answerStatus.textContent = data.error
+      ? `답변을 만들지 못했습니다 (${data.error}). 아래 검색 결과를 직접 확인하세요.`
+      : `${data.not_found_text} — 검색된 근거로는 이 질문에 답할 수 없습니다. 아래 결과를 직접 확인하세요.`;
+    return;
+  }
+  answerStatus.textContent = `${data.seconds}초`;
+  const byN = new Map(data.evidence.map((e) => [e.n, e]));
+  for (const s of data.sentences) {
+    const li = document.createElement("li");
+    li.className = s.kind === "quote" ? "sent quote" : "sent summary";
+    const tag = document.createElement("span");
+    tag.className = "kind";
+    tag.textContent = s.kind === "quote" ? "원문 인용" : "AI 요약";
+    const text = document.createElement("span");
+    text.className = "sent-text";
+    text.textContent = s.text;
+    li.append(tag, text);
+    for (const n of s.evidence) if (byN.has(n)) li.append(" ", citeLink(byN.get(n)));
+    answerBody.appendChild(li);
+  }
+  for (const e of data.evidence) {
+    const row = document.createElement("a");
+    row.className = "cite-row";
+    row.href = viewUrl(e);
+    if (e.thumb) {
+      const img = document.createElement("img");
+      img.src = e.thumb;
+      img.alt = "";
+      img.loading = "lazy";
+      row.appendChild(img);
+    }
+    const label = document.createElement("span");
+    label.textContent = `[${e.n}] ${e.title || "(제목 없음)"} · ${e.page_no}쪽`;
+    row.appendChild(label);
+    answerCites.appendChild(row);
+  }
+}
+
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const q = qInput.value.trim();
@@ -49,6 +124,7 @@ form.addEventListener("submit", (ev) => {
   const params = new URLSearchParams({ q, mode: modeSel.value });
   history.pushState(null, "", `/?${params}`);
   runSearch(q, modeSel.value);
+  runAnswer(q, modeSel.value);
 });
 
 function fromUrl() {
@@ -58,8 +134,15 @@ function fromUrl() {
   if (q) {
     qInput.value = q;
     runSearch(q, modeSel.value);
+    runAnswer(q, modeSel.value);
+  } else {
+    answerBox.hidden = true;
   }
 }
 
 window.addEventListener("popstate", fromUrl);
-initHeader().then(fromUrl);
+initHeader().then((me) => {
+  answerEnabled = Boolean(me.answer_model);
+  answerModel.textContent = me.answer_model ? `모델: ${me.answer_model}` : "";
+  fromUrl();
+});

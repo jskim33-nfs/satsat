@@ -24,6 +24,17 @@
   </div>
 </header>
 <main class="results-wrap">
+  <section id="answer" class="answer" hidden>
+    <div class="answer-head">
+      <h2>답변</h2>
+      <span class="badge ai" title="로컬 AI가 아래 검색 결과 근거 안에서만 작성합니다">AI 작성 · 근거 안에서만</span>
+      <span id="answer-model" class="ai-note"></span>
+    </div>
+    <p id="answer-status" class="ai-note"></p>
+    <ol id="answer-body" class="answer-body"></ol>
+    <div id="answer-cites" class="cites"></div>
+    <p class="ai-note">「원문 인용」은 근거의 글자와 같음을 확인한 문장, 「AI 요약」은 AI가 정리한 문장입니다. 번호를 누르면 근거 페이지가 열립니다.</p>
+  </section>
   <p id="summary" class="summary"></p>
   <ol id="results" class="results"></ol>
 </main>

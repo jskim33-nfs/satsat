@@ -35,6 +35,11 @@ def _parse_bool(name: str, raw: str) -> bool:
     raise ConfigError(f"{name} 값은 true/false 중 하나여야 합니다.")
 
 
+DEFAULT_ANSWER_MODEL = (
+    "ollama:gemma4:31b"  # 로컬 (외부 모델은 external_models_enabled가 켜져야 생성됨)
+)
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
@@ -43,6 +48,7 @@ class Settings:
     external_models_enabled: bool = False
     domains_dir: Path = REPO_ROOT / "domains"
     embedder: str = ""  # 벡터 검색에 쓸 임베딩 키 (비우면 키워드 검색만)
+    answer_model: str = DEFAULT_ANSWER_MODEL  # 답변 모델 "<제공자>:<모델>", "off"면 답변 끔
 
     def __post_init__(self) -> None:
         data_dir = self.data_dir.resolve()
@@ -80,4 +86,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         ),
         domains_dir=Path(env.get("SATSAT_DOMAINS_DIR") or REPO_ROOT / "domains"),
         embedder=env.get("SATSAT_EMBEDDER", "").strip(),
+        answer_model=env.get("SATSAT_ANSWER_MODEL", "").strip() or DEFAULT_ANSWER_MODEL,
     )

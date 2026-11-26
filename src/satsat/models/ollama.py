@@ -118,12 +118,20 @@ class OllamaChat:
     is_external = False
 
     def __init__(
-        self, model: str, *, client: OllamaClient | None = None, temperature: float = 0.0
+        self,
+        model: str,
+        *,
+        client: OllamaClient | None = None,
+        temperature: float = 0.0,
+        num_ctx: int = 16384,  # 근거 묶음이 기본 문맥 길이를 넘어 잘리지 않게
+        think: bool = False,  # 생각 모드 모델도 바로 답하게 (근거 검증은 코드가 한다)
     ) -> None:
         self.client = client or OllamaClient()
         self.model = model
         self.model_id = f"ollama:{model}"
         self.temperature = temperature
+        self.num_ctx = num_ctx
+        self.think = think
 
     def generate(
         self,
@@ -141,7 +149,8 @@ class OllamaChat:
             "model": self.model,
             "messages": msgs,
             "stream": False,
-            "options": {"temperature": self.temperature},
+            "think": self.think,
+            "options": {"temperature": self.temperature, "num_ctx": self.num_ctx},
         }
         if schema is not None:
             payload["format"] = schema

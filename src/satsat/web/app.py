@@ -23,9 +23,11 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from satsat.answer import NOT_FOUND, answer_from_evidence, build_evidence
 from satsat.config import Settings
 from satsat.extract.ocrjob import ensure_schema as ocr_schema
 from satsat.extract.ocrjob import page_ocr_info
+from satsat.models.base import ChatModel
 from satsat.search.provider import LocalSearchProvider, SearchRequest
 from satsat.security import auth
 from satsat.store.blobs import is_valid_blob_id
@@ -48,7 +50,8 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
     "Strict-Transport-Security": "max-age=31536000",
 }
-RATE_LIMITS = {"search": 60, "image": 300, "page": 120}
+RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20}
+ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
 
 
 @dataclass
@@ -57,8 +60,16 @@ class AppContext:
     storage: Storage
     conn: sqlcipher3.Connection
     provider: LocalSearchProvider
+    chat: ChatModel | None = None  # 답변 모델 (None이면 답변 끔)
+    answer_prompt: str = ""  # 도메인 팩 prompts/answer.md
     lock: threading.RLock = field(default_factory=threading.RLock)
+    gpu_lock: threading.Lock = field(default_factory=threading.Lock)  # 답변 생성은 한 번에 하나
     limiter: auth.RateLimiter = field(default_factory=lambda: auth.RateLimiter(RATE_LIMITS))
+
+
+class AnswerBody(BaseModel):
+    q: str = Field(min_length=1, max_length=300)
+    mode: str = Field("hybrid", pattern="^(hybrid|keyword)$")
 
 
 class LoginBody(BaseModel):
@@ -163,6 +174,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             "domain_pack": ctx.settings.domain_pack,
             "documents": len(p.titles),
             "vectors": p.vectors.model_id if p.vectors is not None else None,
+            "answer_model": ctx.chat.model_id if ctx.chat is not None else None,
         }
 
     # ───────── 검색·열람 ─────────
@@ -197,6 +209,52 @@ def create_app(ctx: AppContext) -> FastAPI:
                 }
                 for h in hits
             ],
+        }
+
+    @app.post("/api/answer")
+    def api_answer(body: AnswerBody, request: Request) -> dict:
+        """근거 기반 답변. 검색 결과 화면과 따로 불러 검색이 답변 생성을 기다리지 않게 한다."""
+        s = session_of(request)
+        limit(request, "answer")
+        if ctx.chat is None:
+            raise HTTPException(503, "답변 모델이 꺼져 있습니다.")
+        with ctx.lock:
+            hits = ctx.provider.search(
+                SearchRequest(body.q, k=ANSWER_EVIDENCE_HITS, vectors=body.mode == "hybrid")
+            )
+            evidence = build_evidence(ctx.conn, hits)
+            auth.audit(ctx.conn, s.username, "answer", body.q, _ip(request))
+        with ctx.gpu_lock:  # 모델 호출은 DB 잠금 밖에서 (검색·열람이 기다리지 않게)
+            res = answer_from_evidence(body.q, evidence, ctx.chat, pack_prompt=ctx.answer_prompt)
+        thumbs: dict[tuple[str, int], str] = {}
+        with ctx.lock:
+            for e in res.cited:
+                row = ctx.conn.execute(
+                    "SELECT thumb_id FROM pages WHERE sha256=? AND page_no=?", (e.doc_id, e.page_no)
+                ).fetchone()
+                if row:
+                    thumbs[(e.doc_id, e.page_no)] = f"/img/{row[0]}"
+        return {
+            "query": body.q,
+            "found": res.found,
+            "not_found_text": NOT_FOUND,
+            "model": res.model,
+            "error": res.error,
+            "seconds": round(res.seconds, 1),
+            "sentences": [
+                {"text": x.text, "evidence": list(x.evidence), "kind": x.kind}
+                for x in res.sentences
+            ],
+            "evidence": [
+                {
+                    "n": e.n,
+                    "doc_id": e.doc_id,
+                    "page_no": e.page_no,
+                    "title": e.title,
+                    "thumb": thumbs.get((e.doc_id, e.page_no)),
+                }
+                for e in res.cited
+            ],  # fmt: skip
         }
 
     @app.get("/api/page/{doc_id}/{page_no}")
@@ -287,7 +345,14 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         embedder = make_embedder(settings.embedder)
         vectors = load_vectors(storage, conn, settings.embedder, embedder)
     provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=embedder)
-    return AppContext(settings, storage, conn, provider)
+    chat = None
+    if settings.answer_model.lower() != "off":
+        from satsat.models import make_chat
+
+        chat = make_chat(settings, settings.answer_model)  # 외부 모델은 설정이 꺼져 있으면 예외
+    return AppContext(
+        settings, storage, conn, provider, chat=chat, answer_prompt=pack.prompts.get("answer", "")
+    )
 
 
 def __getattr__(name: str) -> Any:
