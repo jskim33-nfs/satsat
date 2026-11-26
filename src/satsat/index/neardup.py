@@ -27,7 +27,8 @@ from pathlib import PureWindowsPath
 import numpy as np
 import sqlcipher3
 
-SIG_VERSION = 1
+SIG_VERSION = 2  # 2: AI 그림 설명 청크 제외 (대표만 설명이 붙어 다른 판과 유사도가 떨어짐)
+SIG_SKIP_TYPES = ("figure",)  # 원문이 아닌 생성 청크는 서명에서 뺀다
 NUM_PERM = 128
 SHINGLE = 3
 MIN_TOKENS = 30  # 이보다 짧은 문서(사진 한 장 등)는 묶지 않는다
@@ -82,7 +83,9 @@ def update_signatures(conn: sqlcipher3.Connection) -> int:
     toks: dict[str, list[str]] = defaultdict(list)
     for sha, t in conn.execute(
         f"SELECT c.sha256, t.tokens FROM chunks c JOIN chunk_tokens t ON t.chunk_id = c.id "
-        f"WHERE c.sha256 IN ({_LIVE}) ORDER BY c.sha256, c.seq"
+        f"WHERE c.sha256 IN ({_LIVE}) AND c.chunk_type NOT IN "
+        f"({','.join('?' * len(SIG_SKIP_TYPES))}) ORDER BY c.sha256, c.seq",
+        SIG_SKIP_TYPES,
     ):
         toks[sha].extend(t.split())
     rows = []

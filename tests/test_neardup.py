@@ -115,6 +115,29 @@ def test_groups_follow_content_and_doc_codes(ctx) -> None:
     assert load_groups(conn) == {}
 
 
+def test_ai_figure_chunks_do_not_split_groups(ctx) -> None:
+    """대표 문서에만 붙는 AI 그림 설명이 서명을 바꿔 묶음을 깨면 안 된다."""
+    conn = ctx.conn
+    update_signatures(conn)
+    rebuild_groups(conn, CODE)
+    before = load_groups(conn)
+    rep_sha = next(iter(set(before.values())))
+    desc = " ".join(f"그림낱말{i}" for i in range(200))  # 서명을 크게 흔들 만큼 긴 설명
+    with conn:
+        cid = conn.execute(
+            "INSERT INTO chunks(sha256, page_no, seq, heading_path, text, chunk_type) "
+            "VALUES (?, 1, 9999, '', ?, 'figure')",
+            (rep_sha, desc),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO chunk_tokens(chunk_id, tokenizer, tokens) VALUES (?, 'kiwi', ?)",
+            (cid, desc),
+        )
+    assert update_signatures(conn) == 0  # 생성 청크는 서명에 안 들어감
+    rebuild_groups(conn, CODE)
+    assert load_groups(conn) == before
+
+
 def test_search_api_folds_group_and_metrics_use_groups(ctx) -> None:
     update_signatures(ctx.conn)
     rebuild_groups(ctx.conn, CODE)
