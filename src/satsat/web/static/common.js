@@ -15,7 +15,11 @@ async function initHeader() {
   const me = await api("/api/me");
   document.getElementById("user").textContent = me.username + (me.is_admin ? " (관리자)" : "");
   const ext = document.getElementById("ext-status");
-  ext.textContent = me.external_models_enabled ? "외부 모델: 켜짐" : "외부 모델: 꺼짐";
+  // 외부 AI(OpenAI·Anthropic)로 자료를 보내는 기능의 상태 — 켜지면 항상 눈에 띄게 (SECURITY 4절)
+  ext.textContent = me.external_models_enabled ? "외부 모델 켜짐" : "자료 외부 전송 없음";
+  ext.title = me.external_models_enabled
+    ? "외부 AI 모델이 켜져 있습니다. 허용된 자료만 외부로 보낼 수 있습니다."
+    : "검색·답변·판독을 모두 이 PC 안의 모델로 처리합니다. 질문과 자료가 밖으로 나가지 않습니다.";
   ext.classList.toggle("warn", me.external_models_enabled);
   document.getElementById("logout").addEventListener("click", async () => {
     await api("/api/logout", { method: "POST", headers: { "X-Satsat": "1" } });

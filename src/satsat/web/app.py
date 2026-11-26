@@ -56,10 +56,9 @@ HISTORY_MAX = 8
 PAGE_STRIP = 4  # 원본 화면 쪽 띠: 앞뒤로 이만큼
 RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20}
 ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
-ANSWER_CACHE_SECONDS = (
-    600  # 같은 사용자·같은 질문은 이 시간 안에 다시 만들지 않는다 (원본 보고 돌아올 때)
-)
-ANSWER_CACHE_MAX = 64  # 메모리에만 둔다 (디스크에 쓰지 않음)
+# 같은 사용자·같은 질문은 이 시간 안에 다시 찾거나 만들지 않는다 (원본 보고 돌아올 때)
+CACHE_SECONDS = 600
+CACHE_MAX = 64  # 메모리에만 둔다 (디스크에 쓰지 않음)
 
 
 @dataclass
@@ -74,9 +73,9 @@ class AppContext:
     pack_title: str = ""
     lock: threading.RLock = field(default_factory=threading.RLock)
     gpu_lock: threading.Lock = field(default_factory=threading.Lock)  # 답변 생성은 한 번에 하나
-    answer_cache: OrderedDict = field(
-        default_factory=OrderedDict
-    )  # (사용자, 질문, 방식) → (시각, 응답)
+    # 원본 보고 돌아올 때 다시 만들지 않게: 키 → (시각, 응답). 메모리에만
+    answer_cache: OrderedDict = field(default_factory=OrderedDict)  # (사용자, 질문, 방식)
+    search_cache: OrderedDict = field(default_factory=OrderedDict)  # (사용자, 질문, 방식, k)
     limiter: auth.RateLimiter = field(default_factory=lambda: auth.RateLimiter(RATE_LIMITS))
 
 
@@ -93,6 +92,30 @@ class LoginBody(BaseModel):
 def _ip(request: Request) -> str:
     # 리버스 프록시(Caddy) 도입 시 그 프록시의 X-Forwarded-For만 신뢰하도록 바꾼다
     return request.client.host if request.client else "unknown"
+
+
+def _cache_get(cache: OrderedDict, key: tuple) -> dict | None:
+    """보관된 응답 (만료 전이면). 호출하는 쪽이 ctx.lock을 잡고 부른다."""
+    hit = cache.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+        cache.move_to_end(key)
+        return hit[1]
+    return None
+
+
+def _cache_put(cache: OrderedDict, key: tuple, payload: dict) -> None:
+    cache[key] = (time.monotonic(), payload)
+    while len(cache) > CACHE_MAX:
+        cache.popitem(last=False)
+
+
+def _lead_evidence(cites: list[list[int]]) -> int | None:
+    """가장 많은 문장이 인용한 근거 번호 (같으면 작은 번호). 인용이 없으면 None."""
+    counts: dict[int, int] = {}
+    for ns in cites:
+        for n in ns:
+            counts[n] = counts.get(n, 0) + 1
+    return min(counts, key=lambda n: (-counts[n], n)) if counts else None
 
 
 def _is_public(path: str) -> bool:
@@ -215,12 +238,19 @@ def create_app(ctx: AppContext) -> FastAPI:
     ) -> dict:
         s = session_of(request)
         limit(request, "search")
+        key = (s.username, q.strip(), mode, k)
+        with ctx.lock:
+            cached = _cache_get(ctx.search_cache, key)
+        if cached is not None:
+            # 원본을 보고 돌아온 것: 같은 결과 그대로
+            # (새 검색이 아니라 감사 로그·이력에 다시 남기지 않음)
+            return cached | {"cached": True}
         req = SearchRequest(q, k=k, vectors=mode == "hybrid")
         with ctx.lock:
             expanded = ctx.provider.expand(q)
             hits = ctx.provider.search(req)
             auth.audit(ctx.conn, s.username, "search", q, _ip(request))
-        return {
+        payload = {
             "query": q,
             "mode": mode,
             "expanded_terms": sorted({m.canonical for m in expanded.matches}),
@@ -236,7 +266,11 @@ def create_app(ctx: AppContext) -> FastAPI:
                 }
                 for h in hits
             ],
+            "cached": False,
         }
+        with ctx.lock:
+            _cache_put(ctx.search_cache, key, payload)
+        return payload
 
     @app.post("/api/answer")
     def api_answer(body: AnswerBody, request: Request) -> dict:
@@ -247,11 +281,9 @@ def create_app(ctx: AppContext) -> FastAPI:
             raise HTTPException(503, "답변 모델이 꺼져 있습니다.")
         key = (s.username, body.q.strip(), body.mode)
         with ctx.lock:
-            cached = ctx.answer_cache.get(key)
-            if cached and time.monotonic() - cached[0] < ANSWER_CACHE_SECONDS:
-                ctx.answer_cache.move_to_end(key)
-                auth.audit(ctx.conn, s.username, "answer", body.q, _ip(request))
-                return cached[1] | {"cached": True}
+            cached = _cache_get(ctx.answer_cache, key)
+            if cached is not None:  # 돌아온 것: 다시 만들지 않음 (감사 로그는 처음 요청 때 남김)
+                return cached | {"cached": True}
             hits = ctx.provider.search(
                 SearchRequest(body.q, k=ANSWER_EVIDENCE_HITS, vectors=body.mode == "hybrid")
             )
@@ -288,13 +320,13 @@ def create_app(ctx: AppContext) -> FastAPI:
                 }
                 for e in res.cited
             ],  # fmt: skip
+            # 답변과 함께 크게 보여 줄 근거: 가장 많은 문장이 인용한 쪽 (같으면 앞 번호)
+            "lead": _lead_evidence([list(x.evidence) for x in res.sentences]),
             "cached": False,
         }
         if not res.error:  # 모델 오류는 보관하지 않는다 (다시 시도하면 될 수 있으므로)
             with ctx.lock:
-                ctx.answer_cache[key] = (time.monotonic(), payload)
-                while len(ctx.answer_cache) > ANSWER_CACHE_MAX:
-                    ctx.answer_cache.popitem(last=False)
+                _cache_put(ctx.answer_cache, key, payload)
         return payload
 
     @app.get("/api/page/{doc_id}/{page_no}")

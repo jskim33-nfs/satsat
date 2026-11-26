@@ -179,12 +179,13 @@ def test_answer_api(ctx) -> None:
     actions = [r[0] for r in ctx.conn.execute("SELECT action FROM audit_log")]
     assert "answer" in actions and data["cached"] is False
 
-    # 원본을 보고 돌아와 같은 질문을 다시 부르면 모델을 다시 돌리지 않는다 (감사 로그는 남김)
+    assert data["lead"] == 1  # 크게 보여 줄 근거 = 가장 많이 인용된 근거
+    # 원본을 보고 돌아와 같은 질문을 다시 부르면 모델을 다시 돌리지 않는다 (감사 로그도 처음 한 번)
     again = client.post("/api/answer", json=body, headers=H).json()
     assert again["cached"] is True and again["sentences"] == data["sentences"]
     assert len(ctx.chat.calls) == 1
     n_audit = ctx.conn.execute("SELECT COUNT(*) FROM audit_log WHERE action='answer'").fetchone()[0]
-    assert n_audit == 2
+    assert n_audit == 1
 
     ctx.chat = FakeChat(_reply(False))
     body = {"q": "접근 제어 정책 점검"}  # 다른 질문은 새로 만든다

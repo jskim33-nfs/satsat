@@ -193,10 +193,14 @@ def test_search_page_image_and_audit(client, ctx) -> None:
 
 def test_history_is_per_user_and_page_strip(client, ctx) -> None:
     _login(client)
-    for q in ("접근통제 정책", "회의 일정", "접근통제 정책"):
-        client.get("/api/search", params={"q": q, "mode": "keyword"})
+    got = [client.get("/api/search", params={"q": q, "mode": "keyword"}).json()
+           for q in ("접근통제 정책", "회의 일정", "접근통제 정책")]  # fmt: skip
+    # 돌아와서 같은 검색: 보관된 결과 그대로, 새 검색으로 기록하지 않음
+    assert [g["cached"] for g in got] == [False, False, True] and got[2]["hits"] == got[0]["hits"]
+    n = ctx.conn.execute("SELECT COUNT(*) FROM audit_log WHERE action='search'").fetchone()[0]
+    assert n == 2
     items = [it["q"] for it in client.get("/api/history").json()["items"]]
-    assert items == ["접근통제 정책", "회의 일정"]  # 최근 순, 중복 없음
+    assert items == ["회의 일정", "접근통제 정책"]  # 최근 순, 중복 없음
     sha = ctx.conn.execute("SELECT sha256 FROM pages LIMIT 1").fetchone()[0]
     strip = client.get(f"/api/page/{sha}/1").json()["strip"]
     assert [s["page_no"] for s in strip] == [1, 2] and strip[0]["thumb"].startswith("/img/")
