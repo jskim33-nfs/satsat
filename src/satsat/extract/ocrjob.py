@@ -22,7 +22,15 @@ from dataclasses import dataclass, field
 import pypdfium2 as pdfium
 import sqlcipher3
 
-from satsat.extract.ocr import OCR_RENDER_DPI, OcrEngine, OcrError, OcrPage, _png, char_bag_f1
+from satsat.extract.ocr import (
+    OCR_RENDER_DPI,
+    OcrEngine,
+    OcrError,
+    OcrPage,
+    _png,
+    char_bag_f1,
+    normalize_for_cer,
+)
 from satsat.extract.pipeline import ensure_schema as extract_schema
 from satsat.extract.structure import TARGET_CHARS, _split_long
 from satsat.models.base import ModelError
@@ -31,6 +39,9 @@ from satsat.store.storage import Storage
 OCRJOB_VERSION = 1
 CHUNK_TYPE = "ocr"
 LOW_AGREEMENT = 0.5
+# 둘 중 긴 결과가 이보다 짧으면 일치도를 따지지 않는다. 사진 속 짧은 표기는 F1이 크게 흔들려
+# (실측: 50자 미만 708쪽 중 56%가 0.5 미만) 확인 목록이 쓸모없어진다.
+MIN_CHARS_FOR_AGREEMENT = 50
 OCR_MAX_EDGE = 3000  # 대형 도면은 이 이상 키우지 않는다 (VLM 입력·메모리)
 MAX_CONSECUTIVE_FAILURES = 3
 MAX_REPEAT_LINES = 2  # 같은 줄이 연달아 이보다 많이 나오면 VLM 반복으로 보고 자른다
@@ -173,12 +184,73 @@ def page_png(storage: Storage, conn: sqlcipher3.Connection, sha: str, page_no: i
 
 
 def _check(engine: OcrEngine | None, images: list[bytes]) -> list[OcrPage | None]:
+    """교차 확인. 일시 실패가 있어(실측 1,084쪽 중 52쪽, 다시 하면 정상) 한 번 더 시도한다."""
     if engine is None:
         return [None] * len(images)
-    try:
-        return list(engine.recognize(images))
-    except (OcrError, OSError, subprocess.TimeoutExpired):
-        return [None] * len(images)
+    for _ in range(2):
+        try:
+            return list(engine.recognize(images))
+        except (OcrError, OSError, ValueError, subprocess.TimeoutExpired):
+            continue
+    return [None] * len(images)
+
+
+def judge(
+    text: str, check_text: str | None, *, checked: bool, trimmed: bool
+) -> tuple[float | None, list[str]]:
+    """(일치도, 표시). checked=교차 확인을 시도했는지."""
+    flags = [FLAG_REPEAT_TRIMMED] if trimmed else []
+    if check_text is None:
+        if checked:
+            flags.append(FLAG_CHECK_FAILED)
+        return None, flags
+    agree = agreement(text, check_text)
+    longer = max(len(normalize_for_cer(text)), len(normalize_for_cer(check_text)))
+    if agree < LOW_AGREEMENT and longer >= MIN_CHARS_FOR_AGREEMENT:
+        flags.append(FLAG_LOW_AGREEMENT)
+    return agree, flags
+
+
+def refresh_checks(
+    storage: Storage,
+    conn: sqlcipher3.Connection,
+    check: OcrEngine | None,
+    *,
+    batch: int = 8,
+) -> int:
+    """저장된 판독의 표시를 현재 기준으로 다시 매기고, 교차 확인이 실패했던 쪽은 다시 확인한다.
+
+    주 엔진(느림)은 다시 돌리지 않는다. 바뀐 행 수.
+    """
+    ensure_schema(conn)
+    rows = conn.execute(
+        "SELECT sha256, page_no, text, check_engine, check_text, agreement, flags FROM page_ocr"
+    ).fetchall()
+    retry = [r for r in rows if check is not None and r[4] is None]
+    fresh: dict[tuple[str, int], str] = {}
+    for i in range(0, len(retry), batch):
+        part = retry[i : i + batch]
+        images = [page_png(storage, conn, r[0], r[1]) for r in part]
+        for r, res in zip(part, _check(check, images), strict=True):
+            if res is not None:
+                fresh[(r[0], r[1])] = res.text
+    changed = 0
+    with conn:
+        for sha, no, text, check_engine, check_text, old_agree, old_flags in rows:
+            new_check = fresh.get((sha, no), check_text)
+            checked = check_engine is not None or (sha, no) in fresh
+            trimmed = FLAG_REPEAT_TRIMMED in json.loads(old_flags)
+            agree, flags = judge(text, new_check, checked=checked, trimmed=trimmed)
+            if (new_check, agree, json.dumps(flags)) == (check_text, old_agree, old_flags):
+                continue
+            conn.execute(
+                "UPDATE page_ocr SET check_engine=?, check_text=?, agreement=?, flags=? "
+                "WHERE sha256=? AND page_no=?",
+                (check.name if (sha, no) in fresh and check else check_engine, new_check, agree,
+                 json.dumps(flags), sha, no),
+            )  # fmt: skip
+            changed += 1
+    return changed
 
 
 def ocr_pages(
@@ -231,16 +303,10 @@ def ocr_pages(
                     continue
                 consecutive = 0
                 text, trimmed = clean_vlm_text(res.text)
-                flags = [FLAG_REPEAT_TRIMMED] if trimmed else []
-                agree = None
-                if chk is None:
-                    if check is not None:
-                        flags.append(FLAG_CHECK_FAILED)
-                else:
-                    agree = agreement(text, chk.text)
-                    if agree < LOW_AGREEMENT:
-                        flags.append(FLAG_LOW_AGREEMENT)
-                        report.low_agreement += 1
+                agree, flags = judge(
+                    text, chk.text if chk else None, checked=check is not None, trimmed=trimmed
+                )
+                report.low_agreement += FLAG_LOW_AGREEMENT in flags
                 with conn:
                     conn.execute(
                         "INSERT OR REPLACE INTO page_ocr(sha256, page_no, job_version, engine, "

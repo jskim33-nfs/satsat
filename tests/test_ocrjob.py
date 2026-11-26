@@ -21,9 +21,11 @@ from satsat.extract.ocrjob import (
     FLAG_REPEAT_TRIMMED,
     apply_ocr,
     clean_vlm_text,
+    judge,
     ocr_pages,
     ocr_summary,
     pending_pages,
+    refresh_checks,
     split_ocr_text,
 )
 from satsat.index import KoreanTokenizer, load_lexical
@@ -38,6 +40,7 @@ from satsat.store.storage import Storage
 from satsat.web.app import AppContext, create_app
 
 READ = "냉각수 순환 펌프 점검 기록 zqxv"
+OTHER = "전혀 다른 글자 ㅁㅁㅁ 9876 " * 4  # 50자 이상이어야 일치도를 따진다
 
 
 class FakeEngine:
@@ -113,7 +116,7 @@ def test_only_textless_pages_are_read_and_become_searchable(env, tok) -> None:
 
 def test_low_agreement_and_check_failure_are_flagged(env, tok) -> None:
     storage, conn = env
-    rep = _run(storage, conn, tok, check=FakeEngine("check", "전혀 다른 글자 ㅁㅁㅁ 9876"), limit=1)
+    rep = _run(storage, conn, tok, check=FakeEngine("check", OTHER), limit=1)
     assert rep.low_agreement == 1
     agree, flags = conn.execute("SELECT agreement, flags FROM page_ocr").fetchone()
     assert agree < 0.5 and FLAG_LOW_AGREEMENT in json.loads(flags)
@@ -121,6 +124,21 @@ def test_low_agreement_and_check_failure_are_flagged(env, tok) -> None:
     assert rep.done == 1  # 교차 확인이 실패해도 판독은 저장
     row = conn.execute("SELECT agreement, flags FROM page_ocr WHERE agreement IS NULL").fetchone()
     assert json.loads(row[1]) == [FLAG_CHECK_FAILED]
+
+    # 다음 실행: 실패했던 쪽만 교차 확인을 다시 하고, 주 엔진은 다시 돌리지 않는다
+    check = FakeEngine("check")
+    assert refresh_checks(storage, conn, check) == 1 and len(check.images) == 1
+    flags = [json.loads(r[0]) for r in conn.execute("SELECT flags FROM page_ocr")]
+    assert FLAG_CHECK_FAILED not in sum(flags, []) and refresh_checks(storage, conn, check) == 0
+
+
+def test_agreement_ignored_for_short_text() -> None:
+    assert judge("짧은 표기", "다름", checked=True, trimmed=False)[1] == []  # 일치도는 기록만
+    assert judge("짧은 표기", "다름", checked=True, trimmed=False)[0] < 0.5
+    assert judge(READ, OTHER, checked=True, trimmed=True)[1] == [
+        FLAG_REPEAT_TRIMMED, FLAG_LOW_AGREEMENT,
+    ]  # fmt: skip
+    assert judge(READ, None, checked=False, trimmed=False) == (None, [])
 
 
 def test_stop_then_resume(env, tok) -> None:
@@ -164,7 +182,7 @@ def test_reextraction_restores_ocr_chunks(env, tok) -> None:
 
 def test_page_api_shows_ocr_separately(env, tok) -> None:
     storage, conn = env
-    _run(storage, conn, tok, check=FakeEngine("check", "전혀 다른 글자 ㅁㅁㅁ 9876"))
+    _run(storage, conn, tok, check=FakeEngine("check", OTHER))
     auth.add_user(conn, "reviewer", "합성-비밀번호-1234")
     provider = LocalSearchProvider(conn, load_lexical(conn, tok), Glossary([]))
     ctx = AppContext(Settings(data_dir=storage.data_dir), storage, conn, provider)

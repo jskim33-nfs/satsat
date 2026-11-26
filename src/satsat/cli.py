@@ -150,7 +150,7 @@ def cmd_embed(st: Storage, key: str) -> None:
 
 def cmd_ocr(st: Storage, args: argparse.Namespace) -> None:
     from satsat.extract.ocr import OcrError, VlmOcr, WindowsOcr
-    from satsat.extract.ocrjob import ocr_pages, pending_pages
+    from satsat.extract.ocrjob import ocr_pages, pending_pages, refresh_checks
     from satsat.index.lexical import update_tokens
     from satsat.models import OllamaClient
     from satsat.models.base import ModelError
@@ -163,6 +163,9 @@ def cmd_ocr(st: Storage, args: argparse.Namespace) -> None:
     primary = VlmOcr(args.model, client=client)
     check = None if args.no_check else WindowsOcr(st)
     conn = st.connect()
+    fixed = refresh_checks(st, conn, check)
+    if fixed:
+        print(f"기존 판독 {fixed}쪽의 교차 확인·표시를 다시 매겼습니다.", flush=True)
     total = len(pending_pages(conn))
     if args.limit is not None:
         total = min(total, args.limit)
