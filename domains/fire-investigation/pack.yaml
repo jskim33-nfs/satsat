@@ -7,6 +7,5 @@ sources: []
 eval: eval/questions.jsonl
 # 검색 첫 화면에 보여 줄 예시 질문 (최대 6개)
 examples:
-  - 리튬이온배터리 열폭주 때 나오는 가스
   - 부탄캔 상부경판 홈 형태별 종류
   - 전기적 용융흔 단면 관찰 방법

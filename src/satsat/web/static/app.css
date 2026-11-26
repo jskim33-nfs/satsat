@@ -47,7 +47,10 @@ code, .path { font-family: Consolas, "Cascadia Mono", monospace; }
 .login-box .brand img { width: 48px; height: 48px; }
 .login-box .brand .word { font-size: 30px; }
 .login-box .tagline { font-size: 15px; margin: 0 0 3px -2px; }
-.login-box .tagline::after { height: 6px; }
+.login-box /* 느낌표만 살짝 튀게: 기울이고 가끔 통 튄다 */
+.tagline .bang { display: inline-block; margin-left: 1px; color: var(--action); transform: rotate(12deg); transform-origin: 50% 90%; animation: hop 2.8s ease-in-out infinite; }
+@keyframes hop { 0%, 70%, 100% { transform: rotate(12deg) translateY(0) } 78% { transform: rotate(18deg) translateY(-5px) } 86% { transform: rotate(8deg) translateY(0) } }
+.tagline::after { height: 6px; }
 .login-box .sub, .login-box .note { color: var(--muted); font-size: 13px; }
 .login-box label { display: block; margin: 14px 0 4px; font-size: 14px; }
 .login-box input { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--r-md); }
@@ -78,6 +81,9 @@ body.home .top .brand, body.home .top .search { visibility: hidden; }
 .hero-logo .word { font-size: 44px; font-weight: 900; letter-spacing: -0.05em; background: var(--ink); color: var(--mark); padding: 4px 16px 8px; border-radius: 16px; transform: rotate(-3deg); }
 /* "샅샅" 스티커에 이어 읽히는 작은 꼬리말 → "샅샅이 찾아드려요" */
 .tagline { position: relative; z-index: 0; align-self: flex-end; margin: 0 0 6px -4px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+/* 느낌표만 살짝 튀게: 기울이고 가끔 통 튄다 */
+.tagline .bang { display: inline-block; margin-left: 1px; color: var(--action); transform: rotate(12deg); transform-origin: 50% 90%; animation: hop 2.8s ease-in-out infinite; }
+@keyframes hop { 0%, 70%, 100% { transform: rotate(12deg) translateY(0) } 78% { transform: rotate(18deg) translateY(-5px) } 86% { transform: rotate(8deg) translateY(0) } }
 .tagline::after { content: ""; position: absolute; left: 1px; right: 0; bottom: 1px; height: 8px; z-index: -1; background: var(--mark); border-radius: 3px; }
 .landing .tag { margin: 0; color: var(--muted); text-align: center; }
 .landing .search { width: 100%; max-width: none; }
