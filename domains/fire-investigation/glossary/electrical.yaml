@@ -27,7 +27,7 @@ terms:
 
   - canonical: 아크
     synonyms: [아크방전, 전기아크, 전호]
-    en: [electric arc, arcing, arc discharge]
+    en: [arc, electric arc, arcing, arc discharge]
     abbr: []
     category: 전기
     related: [단락, 아크 비드]

@@ -34,7 +34,9 @@
 eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 남음: 글꼴 깨짐 육안 점검(사용자)
 - [x] **평가셋 30문항 작성** (2026-11-26) — 39문항(사용자 32 + 합성 엑셀 7: q033~q039, Claude 작성). 양식: `domains/fire-investigation/eval/평가셋_작성양식.xlsx` (`scripts/make_eval_template.ps1`, git 제외) → 받으면 questions.jsonl 변환
-- [ ] 기존 검색기로 평가셋 기준선 측정 (평가셋 대기)
+- [x] 기존 검색기로 평가셋 기준선 측정 (2026-11-26, `eval/baseline_legacy.py`)
+  - HWP 정답 10문항 문서 Hit@5: 기존 30.0% · 신규(Qwen3 결합) 90.0%, 신규만 찾음 6 · 기존만 찾음 0 → PRD 완료 기준 5의 비교 조건 충족. 전체 목표치는 미정
+  - 기존만 찾았던 q023(DPF↔매연저감장치)은 용어 사전 보완으로 해결
   - [x] 코드 분석 (2026-11-24): TF-IDF 아님 → 후기판 기본 검색(n-gram AND 필터 + Kiwi BM25S)을 기준선으로. `docs/experiments/기존검색기_분석.md`
   - 위치: `E:\안전과 SOP\SOP_ai\SOP-VSCode-handoff\`(후기판), `E:\안전과 SOP\SOP 검색 프로그램\`(초기판)
 - [ ] 공공데이터포털 리콜 API 활용신청 (국표원 리콜, 행안부 회수·판매중지) → Q6

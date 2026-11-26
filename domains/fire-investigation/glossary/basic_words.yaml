@@ -7,7 +7,7 @@ status: draft
 terms:
   # ───────── 배터리 ─────────
   - canonical: 배터리
-    synonyms: [전지, 밧데리, 바테리]
+    synonyms: [전지, 축전지, 베터리, 밧데리, 바테리]
     en: [battery, batteries]
     category: 기본 낱말
     note: "'전지'는 건전지·충전지까지 포함"
@@ -290,6 +290,68 @@ terms:
   - canonical: 이산화탄소
     en: [carbon dioxide]
     abbr: [CO2]
+    category: 기본 낱말
+
+  # ───────── 차량·설비·분석 (기존 검색기 별칭에서 옮김 + DPF) ─────────
+  - canonical: 매연저감장치
+    synonyms: [매연 저감장치, 매연여과장치, 배기가스 저감장치]
+    en: [diesel particulate filter]
+    abbr: [DPF]
+    category: 기본 낱말
+    note: 평가 q023에서 확인 (질문은 DPF, 정답 SOP 제목은 매연저감장치)
+
+  - canonical: 자동차
+    synonyms: [차량]
+    en: [vehicle, car]
+    category: 기본 낱말
+
+  - canonical: 태양광
+    synonyms: [태양광발전, 태양광 발전]
+    en: [photovoltaic, solar power]
+    abbr: [PV]
+    category: 기본 낱말
+
+  - canonical: 접속함
+    synonyms: [정션박스, 접속반]
+    en: [junction box]
+    category: 기본 낱말
+
+  - canonical: 용융흔
+    synonyms: [용융흔적, 용융 흔적]
+    en: [melting mark, melted mark]
+    category: 기본 낱말
+    related: [전기적 용융흔, 열적 용융흔]
+    note: 전기적·열적 구분 없는 말. 구분된 용어는 electrical.yaml
+
+  - canonical: 섬락
+    synonyms: [표면섬락]
+    category: 기본 낱말
+    note: 영문 flashover는 실내 화재 '플래시오버'와 같은 단어라 묶지 않음
+
+  - canonical: 산불
+    synonyms: [산림화재, 들불]
+    en: [wildfire, forest fire]
+    category: 기본 낱말
+
+  - canonical: 예초기
+    synonyms: [풀베는기계, 제초기]
+    en: [brush cutter, grass trimmer]
+    category: 기본 낱말
+
+  - canonical: 가스레인지
+    synonyms: [가스렌지, 가스레인지대]
+    en: [gas range, gas stove]
+    category: 기본 낱말
+
+  - canonical: 컴퓨터단층촬영
+    synonyms: [컴퓨터 단층촬영, 마이크로CT]
+    en: [computed tomography, micro-CT]
+    abbr: [CT]
+    category: 기본 낱말
+
+  - canonical: 엑스레이
+    synonyms: [X선, 엑스선]
+    en: [x-ray, xray]
     category: 기본 낱말
 
   # ───────── 표기 흔들림 ─────────
