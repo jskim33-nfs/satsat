@@ -234,6 +234,55 @@ terms:
     en: [butane]
     category: 기본 낱말
 
+  # 짧은 표기가 긴 낱말 안에서 잘못 잡히지 않게 긴 쪽을 따로 둔다
+  # (긴 표기가 먼저 잡힌다: '메탄올' 안의 '메탄', '탄화수소' 안의 '수소')
+  - canonical: 메탄올
+    synonyms: [메틸알코올, 메틸 알코올]
+    en: [methanol, methyl alcohol]
+    category: 기본 낱말
+
+  - canonical: 에탄올
+    synonyms: [에틸알코올, 에틸 알코올]
+    en: [ethanol, ethyl alcohol]
+    category: 기본 낱말
+
+  - canonical: 탄화수소
+    en: [hydrocarbon, hydrocarbons]
+    category: 기본 낱말
+
+  - canonical: 아세톤
+    en: [acetone]
+    category: 기본 낱말
+
+  - canonical: 톨루엔
+    en: [toluene]
+    category: 기본 낱말
+
+  - canonical: 휘발유
+    synonyms: [가솔린]
+    en: [gasoline, petrol]
+    category: 기본 낱말
+
+  - canonical: 경유
+    synonyms: [디젤유]
+    en: [diesel, diesel fuel]
+    category: 기본 낱말
+    note: "'경유'는 '거쳐 감' 뜻도 있음"
+
+  - canonical: 등유
+    synonyms: [백등유]
+    en: [kerosene]
+    category: 기본 낱말
+
+  - canonical: 아세틸렌
+    en: [acetylene]
+    category: 기본 낱말
+
+  - canonical: 암모니아
+    en: [ammonia]
+    abbr: [NH3]
+    category: 기본 낱말
+
   - canonical: 일산화탄소
     en: [carbon monoxide]
     category: 기본 낱말

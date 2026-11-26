@@ -33,7 +33,7 @@
   - 요약: `docs/experiments/Q1_렌더링비교.md` · 썸네일 보고서: `E:\satsat-data\work\q1
 eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 남음: 글꼴 깨짐 육안 점검(사용자)
-- [ ] **평가셋 30문항 작성** (`EVALUATION.md` 1절 비율) — 사용자 작성 중. 양식: `domains/fire-investigation/eval/평가셋_작성양식.xlsx` (`scripts/make_eval_template.ps1`, git 제외) → 받으면 questions.jsonl 변환
+- [x] **평가셋 30문항 작성** (2026-11-26) — 39문항(사용자 32 + 합성 엑셀 7: q033~q039, Claude 작성). 양식: `domains/fire-investigation/eval/평가셋_작성양식.xlsx` (`scripts/make_eval_template.ps1`, git 제외) → 받으면 questions.jsonl 변환
 - [ ] 기존 검색기로 평가셋 기준선 측정 (평가셋 대기)
   - [x] 코드 분석 (2026-11-24): TF-IDF 아님 → 후기판 기본 검색(n-gram AND 필터 + Kiwi BM25S)을 기준선으로. `docs/experiments/기존검색기_분석.md`
   - 위치: `E:\안전과 SOP\SOP_ai\SOP-VSCode-handoff\`(후기판), `E:\안전과 SOP\SOP 검색 프로그램\`(초기판)
@@ -41,6 +41,9 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
 - [x] 용어 사전 초안 50개 (`domains/fire-investigation/glossary/`) (2026-11-24)
   - 74개 / 5파일(전기 17·배터리 15·가스폭발 14·조사일반 21·제품 7), 작성 규칙 `glossary/README.md`
   - `status: draft` — RVR·CRV·파열방지 안전장치·딤채·개인형 이동장치는 사용자 검토 반영(`reviewed: true`), 나머지 검토 대기
+  - 2026-11-26 `basic_words.yaml` 추가: 부품 낱말 한영·외래어 표기(배터리=battery=전지, 밸브=벨브=valve, 콘덴서=커패시터=capacitor …), 표기 흔들림(메커니즘/매커니즘)
+    - 짧은 한국어 표기는 긴 낱말 안에서도 잡힌다('메탄올'⊃'메탄') → 긴 쪽을 별도 용어로 둔다
+- [ ] 이표기(표기 변이) 정리 방안 — 사전 수작업 외에 자동 후보 추출(자모 편집거리·말뭉치 공기) 또는 로컬 LLM 질의 재작성 검토
 
 ## Week 1 — 텍스트 기반 검색 완성
 
@@ -83,6 +86,7 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 원문이 아닌 AI 설명 → 화면에 "AI 설명"으로 구분, 답변의 원문 인용 근거로 쓰지 않음 (PRD 4.3)
   - 대상 선정(그림이 있는 쪽·이미지 파일), 설명 프롬프트, 이미지 종류(`image_type`) 분류 여부, 소요 시간 추정 → 평가셋 그림 질문으로 효과 확인
 - [ ] extract: 엑셀 시트·표 영역 분할 [P1]
+  - 근거(2026-11-26 평가): 엑셀 문항 7개 중 3개를 모든 구성에서 놓침. 인쇄 PDF로 열이 쪽마다 갈리고(물질명은 1쪽, 값은 2쪽), 쪽마다 반복되는 머리글 행이 머리말로 지워지고, 표 한 쪽이 청크 하나라 행 단위 질의가 묻힘
 - [x] index: Kiwi + BM25 (2026-11-25, D-16)
   - `KoreanTokenizer`: 내용 형태소 + 원문에서 붙어 있는 명사의 복합어 조각(띄어쓰기 차이 흡수), 용어 사전 미사용(분야 독립)
   - `Bm25Index`(순수 Python, 가중 질의·문서 필터, OR 검색) · 청크 색인(제목 경로+본문) + 파일 이름 색인 분리
