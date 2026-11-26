@@ -261,6 +261,64 @@ def cmd_ocr(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
     conn.close()
 
 
+def cmd_figures(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
+    """그림·도표 설명 (쪽당 수 초). 재실행하면 이어서. Ctrl+C면 지금 쪽까지 저장하고 멈춤."""
+    from satsat.extract.figures import describe_pages, fig_summary
+    from satsat.index.lexical import update_tokens
+    from satsat.index.neardup import load_groups
+    from satsat.models import make_chat
+    from satsat.models.base import ModelError
+
+    conn = st.connect()
+    chat = make_chat(settings, f"ollama:{args.model}")
+    tok = KoreanTokenizer()
+    stop = {"flag": False}
+
+    def _on_signal(_sig: int, _frame: object) -> None:
+        stop["flag"] = True
+        print("중지 요청 — 지금 쪽까지 저장하고 멈춥니다.", flush=True)
+
+    signal.signal(signal.SIGINT, _on_signal)
+    start = time.perf_counter()
+    last = 0.0
+
+    def _progress(n: int, of: int) -> None:
+        nonlocal last
+        now = time.perf_counter()
+        if now - last < 30 and n < of:
+            return
+        last = now
+        eta = (now - start) / n * (of - n)
+        print(f"[{n}/{of}] 경과 {_fmt_secs(now - start)} · 남은 예상 {_fmt_secs(eta)}", flush=True)
+
+    print("대상 쪽을 고르는 중… (그림 면적 계산, 1~2분)", flush=True)
+    try:
+        rep = describe_pages(
+            st, conn, chat,
+            group_of=load_groups(conn),
+            limit=args.limit,
+            after_doc=lambda sha: update_tokens(conn, tok, sha=sha),
+            should_stop=lambda: stop["flag"],
+            on_page=_progress,
+        )  # fmt: skip
+    except ModelError as e:
+        conn.close()
+        sys.exit(
+            f"모델 오류가 이어져 멈췄습니다 ({type(e).__name__}). 다시 실행하면 이어서 합니다."
+        )
+    s = fig_summary(conn)
+    print(
+        f"끝: 이번 {rep.done}쪽 (설명 {rep.described} · 실패 {rep.failed}) · "
+        f"문서 {len(rep.docs)}건 · 누적 {s['done']}쪽 중 설명 {s['described']} · "
+        f"경과 {_fmt_secs(time.perf_counter() - start)}",
+        flush=True,
+    )
+    if rep.docs:
+        refresh_groups(conn, settings)
+        print("검색에 반영하려면 embed 명령(두 모델)을 실행하고 웹 서버를 다시 시작하세요.")
+    conn.close()
+
+
 def cmd_status(st: Storage, show_paths: bool) -> None:
     conn = st.connect()
     catalog.ensure_schema(conn)
@@ -381,6 +439,9 @@ def main(argv: list[str] | None = None) -> None:
     for name in ("passwd", "disable", "enable"):
         usub.add_parser(name).add_argument("name")
     usub.add_parser("list")
+    fg = sub.add_parser("figures", help="그림·도표 설명 (재실행하면 이어서)")
+    fg.add_argument("--model", default="gemma4:31b", help="Ollama 비전 모델")
+    fg.add_argument("--limit", type=int, help="이번에 처리할 최대 쪽 수")
     dp = sub.add_parser("dups", help="유사 중복 묶음 보기 (다시 계산)")
     dp.add_argument("--split", nargs=2, metavar="SHA", help="두 문서를 '같은 문서 아님'으로")
     sv = sub.add_parser("serve", help="웹 서비스")
@@ -402,6 +463,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_ocr(st, settings, args)
     elif args.cmd == "user":
         cmd_user(st, args)
+    elif args.cmd == "figures":
+        cmd_figures(st, settings, args)
     elif args.cmd == "dups":
         cmd_dups(st, settings, args)
     elif args.cmd == "serve":

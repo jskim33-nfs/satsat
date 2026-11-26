@@ -199,5 +199,6 @@ class LocalSearchProvider:
             score=score,
             origin_ref=f"file:{file_id}" if file_id is not None else "",
             chunk_ids=tuple(chunk_ids),
-            snippet_source="ocr" if row and row[1] == "ocr" else "text",
+            # AI가 만든 글(OCR 판독·그림 설명)은 원문과 구분해 표시
+            snippet_source=row[1] if row and row[1] in ("ocr", "figure") else "text",
         )

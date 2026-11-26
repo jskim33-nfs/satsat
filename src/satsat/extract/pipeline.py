@@ -171,4 +171,7 @@ def extract_job(storage: Storage, conn: sqlcipher3.Connection, sha: str) -> Extr
         from satsat.extract.ocrjob import apply_ocr  # 순환 import 방지
 
         apply_ocr(conn, sha)  # 재추출해도 이미 한 OCR 판독 결과는 청크로 되살린다
+    from satsat.extract.figures import apply_figs  # 순환 import 방지
+
+    apply_figs(conn, sha)  # 그림 설명도 마찬가지
     return ExtractOutcome(len(pages), len(chunks), ocr_pages, tuple(sorted(flags)), False)

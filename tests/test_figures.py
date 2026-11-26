@@ -1,0 +1,98 @@
+"""그림 설명 테스트: 대상 쪽(배경 제외), 설명 → 'figure' 청크, '없음', 이어서 하기, 재추출 복원."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pypdfium2 as pdfium
+import pytest
+from PIL import Image
+
+from satsat.extract import extract_job
+from satsat.extract.figures import CHUNK_TYPE, clean, describe_pages, figure_pages
+from satsat.ingest import process_pending, sync
+from satsat.models.base import ModelError, ModelResult
+from satsat.pipeline import make_handler
+from satsat.security.keys import InMemoryKeyProvider
+from satsat.store.storage import Storage
+
+DESC = "현장 사진: 그을린 전선 피복과 녹은 구리 끝이 보인다."
+
+
+@dataclass
+class FakeVlm:
+    replies: list[str]
+    model_id: str = "fake:vlm"
+    is_external: bool = False
+    calls: list = field(default_factory=list)
+
+    def generate(self, messages, *, images=None, schema=None) -> ModelResult:
+        self.calls.append(len(images or []))
+        return ModelResult(self.replies[(len(self.calls) - 1) % len(self.replies)], self.model_id)
+
+
+@pytest.fixture
+def env(tmp_path: Path):
+    src = tmp_path / "원본"
+    src.mkdir()
+    for name, color in (("현장사진1.png", "orange"), ("현장사진2.png", "gray")):
+        Image.new("RGB", (400, 300), color).save(src / name)
+    # 쪽 전체를 덮는 이미지 하나뿐인 PDF → 배경으로 보고 대상 아님
+    Image.new("RGB", (600, 800), "white").save(src / "배경.pdf", "PDF")
+    storage = Storage(tmp_path / "data", InMemoryKeyProvider(), require_encrypted_workdir=False)
+    conn = storage.connect()
+    sync(conn, (src,))
+    assert process_pending(conn, make_handler(storage, conn)).failed == 0
+    yield storage, conn
+    conn.close()
+
+
+def _figs(conn) -> list[tuple[str, int, str]]:
+    return conn.execute(
+        "SELECT sha256, page_no, text FROM chunks WHERE chunk_type=? ORDER BY sha256", (CHUNK_TYPE,)
+    ).fetchall()
+
+
+def test_background_image_is_not_a_figure(env) -> None:
+    storage, conn = env
+    pid = conn.execute(
+        "SELECT r.pdf_id FROM renditions r JOIN files f ON f.sha256=r.sha256 "
+        "WHERE f.rel_path LIKE '%배경.pdf'"
+    ).fetchone()[0]
+    pdf = pdfium.PdfDocument(storage.blobs.get(pid))
+    assert figure_pages(pdf) == []
+    pdf.close()
+
+
+def test_describe_then_resume_and_restore(env) -> None:
+    storage, conn = env
+    vlm = FakeVlm([DESC, "없음."])
+    rep = describe_pages(storage, conn, vlm, limit=1)
+    assert (rep.done, rep.described) == (1, 1) and len(_figs(conn)) == 1
+    rep2 = describe_pages(storage, conn, vlm)  # 이어서: 남은 이미지 1장만
+    assert rep2.done == 1 and rep2.described == 0  # '없음'은 청크 없음
+    assert vlm.calls == [1, 1]
+    assert describe_pages(storage, conn, vlm).done == 0  # 다 했으면 다시 안 함
+    sha, page, text = _figs(conn)[0]
+    assert page == 1 and text == DESC
+    # 재추출해도 설명 청크가 되살아난다
+    conn.execute("DELETE FROM extractions WHERE sha256=?", (sha,))
+    extract_job(storage, conn, sha)
+    assert [t for _, _, t in _figs(conn)] == [DESC]
+
+
+def test_group_members_and_external_model(env) -> None:
+    storage, conn = env
+    a, b = [r[0] for r in conn.execute(
+        "SELECT sha256 FROM files WHERE rel_path LIKE '%.png' ORDER BY sha256")]  # fmt: skip
+    vlm = FakeVlm([DESC])
+    describe_pages(storage, conn, vlm, group_of={a: a, b: a})  # 묶음은 대표만
+    assert [s for s, _, _ in _figs(conn)] == [a]
+    with pytest.raises(ModelError):
+        describe_pages(storage, conn, FakeVlm([DESC], is_external=True))
+
+
+def test_clean() -> None:
+    assert clean(" 없음. ") == "" and clean("```\n없음\n```") == ""
+    assert clean(f"  {DESC} ") == DESC

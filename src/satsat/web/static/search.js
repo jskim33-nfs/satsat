@@ -77,7 +77,11 @@ function renderDoc(d) {
     if (h.thumb) { thumb.src = h.thumb; thumb.hidden = false; } else thumb.hidden = true;
     pg.textContent = `${h.page_no}쪽`;
     snippet.textContent = h.snippet;
-    ocr.hidden = h.snippet_source !== "ocr";
+    ocr.hidden = h.snippet_source === "text";
+    ocr.textContent = h.snippet_source === "figure" ? "그림 설명(AI)" : "OCR(AI 판독)";
+    ocr.title = h.snippet_source === "figure"
+      ? "원문이 아니라 AI가 쪽 안의 그림을 보고 쓴 설명입니다"
+      : "원문이 아니라 AI가 페이지 이미지에서 읽은 글자입니다";
     for (const b of strip.children) b.setAttribute("aria-pressed", String(b.dataset.page === String(h.page_no)));
   }
 
