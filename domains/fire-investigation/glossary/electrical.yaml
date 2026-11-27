@@ -40,6 +40,16 @@ terms:
     note: 아크로 도체가 녹아 생긴 구슬 모양 단락흔
     related: [단락흔]
 
+  # 상위 개념 (2026-11-27 사용자 확인): 단락흔·아산화동 증식 형상·트래킹 흔적 등 통전 흔적을 아우르는 말.
+  # 문맥에 따라 단락흔만 가리키기도 하므로 동의어로 묶지 않고 관련어로 잇는다 (뜻 판별은 의미 검색·답변 몫).
+  - canonical: 전기적 특이점
+    synonyms: [전기적 특이 흔적]
+    en: [electrical anomaly]
+    abbr: []
+    category: 전기
+    note: 상위 개념. 하위에 단락흔(전기적 용융흔), 아산화동 증식 형상, 트래킹 흔적 등
+    related: [단락흔, 아산화동 증식, 트래킹, 반단선, 접촉불량]
+
   # 용융 흔적 용어 (기관 용법, 2026-11-27 사용자 확인)
   # - 기관은 '단락흔'(전기적)과 '용융흔'(= 외열 용융흔, 화염 열)으로 나눈다.
   # - 외부 문헌은 '용융흔'을 상위 개념으로 두고 그 아래 단락흔·열용흔·열흔 등을 둔다.
@@ -50,8 +60,8 @@ terms:
     en: [electrical melting mark, arc melting]
     abbr: []
     category: 전기
-    note: 통전 상태 단락·아크로 생긴 용융 흔적. 1차·2차 단락흔으로 나뉨
-    related: [1차 단락흔, 2차 단락흔, 외열 용융흔, 금속조직 분석]
+    note: 통전 상태 단락·아크로 생긴 용융 흔적. 1차·2차 단락흔으로 나뉨. '전기적 특이점'으로도 부름
+    related: [1차 단락흔, 2차 단락흔, 외열 용융흔, 전기적 특이점, 금속조직 분석]
 
   - canonical: 1차 단락흔
     synonyms: [1차 용융흔, 1차 전기적 용융흔, 1차흔, 원인흔]
@@ -78,12 +88,12 @@ terms:
     related: [단락흔]
 
   - canonical: 트래킹
-    synonyms: [트래킹 현상, 트래킹 화재]
+    synonyms: [트래킹 현상, 트래킹 화재, 트래킹 흔적]
     en: [tracking]
     abbr: []
     category: 전기
     note: 절연체 표면 오염·습기로 탄화 도전로가 형성되는 현상
-    related: [흑연화, 플러그]
+    related: [흑연화, 플러그, 전기적 특이점]
 
   - canonical: 흑연화
     synonyms: [그래파이트화, 탄화도전로]
@@ -109,12 +119,12 @@ terms:
     related: [아산화동 증식, 반단선]
 
   - canonical: 아산화동 증식
-    synonyms: [아산화동 발열, 아산화동 생성]
+    synonyms: [아산화동 증식 형상, 아산화동 발열, 아산화동 생성]
     en: [copper oxide growth, glowing connection]
     abbr: [Cu2O]
     category: 전기
     note: 접속부 동 산화물(아산화동)이 증식하며 국부 발열하는 현상
-    related: [접촉불량]
+    related: [접촉불량, 전기적 특이점]
 
   - canonical: 과부하
     synonyms: [과부하 사용]
