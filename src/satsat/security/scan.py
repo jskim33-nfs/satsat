@@ -65,12 +65,16 @@ def patterns(phrases: Iterable[str]) -> list[bytes]:
     return out
 
 
+_FILE_ATTRIBUTE_ENCRYPTED = 0x4000  # Windows EFS
+
+
 @dataclass
 class ScanReport:
     files: int = 0
     bytes: int = 0
     unreadable: int = 0  # 다른 프로그램이 잡고 있어 못 읽은 파일
     hits: list[str] = field(default_factory=list)
+    efs: set[str] = field(default_factory=set)  # hits 중 EFS로 암호화된 파일 (디스크에는 암호문)
 
 
 def _file_has(path: Path, pats: Sequence[bytes], overlap: int) -> bool:
@@ -113,15 +117,18 @@ def scan(
                     continue
                 seen.add(p)
                 try:
-                    size = p.stat().st_size
+                    st = p.stat()
                     hit = _file_has(p, pats, overlap)
                 except OSError:
                     rep.unreadable += 1
                     continue
                 rep.files += 1
-                rep.bytes += size
+                rep.bytes += st.st_size
                 if hit:
                     rep.hits.append(str(p))
+                    # EFS: 같은 계정으로 읽으면 평문이지만 디스크에는 암호문 (그래도 남으면 안 되는 파일)
+                    if getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_ENCRYPTED:
+                        rep.efs.add(str(p))
                 if on_file:
                     on_file(rep.files, rep.bytes)
     return rep

@@ -510,7 +510,10 @@ def cmd_security_scan(st: Storage, settings: Settings, args: argparse.Namespace)
         flush=True,
     )
     for h in rep.hits:  # 경로만 (화면 전용, 내용은 출력하지 않음)
-        print(f"  평문: {h}")
+        if h in rep.efs:
+            print(f"  평문(EFS 보호 — 디스크에는 암호문, 작업이 끝났으면 지울 파일): {h}")
+        else:
+            print(f"  평문(보호 없음): {h}")
     if rep.hits:
         sys.exit(1)
 
