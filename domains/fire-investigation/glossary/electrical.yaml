@@ -8,7 +8,7 @@ terms:
     abbr: []
     category: 전기
     note: 서로 다른 극(선간)이 저항 없이 접촉해 대전류가 흐르는 현상
-    related: [아크, 전기적 용융흔]
+    related: [아크, 단락흔]
 
   - canonical: 지락
     synonyms: [지락사고, 접지사고]
@@ -37,37 +37,45 @@ terms:
     en: [arc bead]
     abbr: []
     category: 전기
-    note: 아크로 도체가 녹아 생긴 구슬 모양 용융흔
-    related: [전기적 용융흔]
+    note: 아크로 도체가 녹아 생긴 구슬 모양 단락흔
+    related: [단락흔]
 
-  - canonical: 전기적 용융흔
-    synonyms: [단락흔, 전기 용융흔, 단락 용융흔]
+  # 용융 흔적 용어 (기관 용법, 2026-11-27 사용자 확인)
+  # - 기관은 '단락흔'(전기적)과 '용융흔'(= 외열 용융흔, 화염 열)으로 나눈다.
+  # - 외부 문헌은 '용융흔'을 상위 개념으로 두고 그 아래 단락흔·열용흔·열흔 등을 둔다.
+  #   → 맨 '용융흔'은 외열 용융흔의 동의어로 두고, 단락흔은 관련어(낮은 가중치)로 함께 찾는다.
+  # - 띄어쓰기는 사람마다 달라도 된다 (사전 비교는 공백 무시, 긴 표기 우선).
+  - canonical: 단락흔
+    synonyms: [전기적 용융흔, 전기 용융흔, 단락 용융흔, 전기적 단락흔]
     en: [electrical melting mark, arc melting]
     abbr: []
     category: 전기
-    note: 통전 상태 단락·아크로 생긴 용융 흔적. 1차·2차 구분은 별도 항목
-    related: [1차 용융흔, 2차 용융흔, 열적 용융흔, 금속조직 분석]
+    note: 통전 상태 단락·아크로 생긴 용융 흔적. 1차·2차 단락흔으로 나뉨
+    related: [1차 단락흔, 2차 단락흔, 외열 용융흔, 금속조직 분석]
 
-  - canonical: 1차 용융흔
-    synonyms: [1차흔, 원인흔, 1차 단락흔]
+  - canonical: 1차 단락흔
+    synonyms: [1차 용융흔, 1차 전기적 용융흔, 1차흔, 원인흔]
     en: [primary melting mark, primary arc bead]
     abbr: []
     category: 전기
-    note: 화재 원인이 된 단락으로 생긴 용융흔 (화재 전 발생)
+    note: 화재 원인이 된 단락으로 생긴 단락흔 (화재 전 발생)
+    related: [단락흔, 2차 단락흔]
 
-  - canonical: 2차 용융흔
-    synonyms: [2차흔, 결과흔, 2차 단락흔]
+  - canonical: 2차 단락흔
+    synonyms: [2차 용융흔, 2차 전기적 용융흔, 2차흔, 결과흔]
     en: [secondary melting mark, secondary arc bead]
     abbr: []
     category: 전기
-    note: 화재 열로 피복이 손상된 뒤 생긴 단락의 용융흔 (화재 중 발생)
+    note: 화재 열로 피복이 손상된 뒤 생긴 단락의 단락흔 (화재 중 발생)
+    related: [단락흔, 1차 단락흔]
 
-  - canonical: 열적 용융흔
-    synonyms: [화염 용융흔, 열 용융흔]
-    en: [thermal melting, fire melting]
+  - canonical: 외열 용융흔
+    synonyms: [용융흔, 열적 용융흔, 열 용융흔, 화염 용융흔, 열용융흔, 열용흔, 열흔, 용융흔적, 용융 흔적]
+    en: [thermal melting, fire melting, melting mark, melted mark]
     abbr: []
     category: 전기
-    note: 통전과 무관하게 화염 열로 녹은 흔적. 전기적 용융흔과 구별 대상
+    note: 통전과 무관하게 화염 열로 녹은 흔적. 기관에서는 그냥 '용융흔'이라고도 함. 단락흔과 구별 대상
+    related: [단락흔]
 
   - canonical: 트래킹
     synonyms: [트래킹 현상, 트래킹 화재]
@@ -128,5 +136,5 @@ terms:
     en: [metallographic analysis, metallography]
     abbr: []
     category: 전기
-    note: 용융흔 단면을 연마·에칭해 1차/2차 용융흔을 구분하는 분석
-    related: [전기적 용융흔, 주사전자현미경]
+    note: 단락흔 단면을 연마·에칭해 1차/2차 단락흔, 외열 용융흔을 구분하는 분석
+    related: [단락흔, 주사전자현미경]

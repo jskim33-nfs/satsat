@@ -316,12 +316,13 @@ terms:
     en: [junction box]
     category: 기본 낱말
 
-  - canonical: 용융흔
-    synonyms: [용융흔적, 용융 흔적]
-    en: [melting mark, melted mark]
+  # '용융흔'은 기관 용법에 따라 electrical.yaml '외열 용융흔'의 동의어로 옮김 (2026-11-27)
+
+  - canonical: 스플래시
+    synonyms: [스플래쉬]
+    en: [splash]
     category: 기본 낱말
-    related: [전기적 용융흔, 열적 용융흔]
-    note: 전기적·열적 구분 없는 말. 구분된 용어는 electrical.yaml
+    note: 표기 변형 (쉬/시)
 
   - canonical: 섬락
     synonyms: [표면섬락]
