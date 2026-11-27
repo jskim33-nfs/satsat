@@ -223,8 +223,16 @@ def cmd_embed(st: Storage, key: str) -> None:
             flush=True,
         )
 
-    n = update_vectors(st, conn, embedder, key, should_stop=lambda: stop["flag"], on_doc=_progress)
-    print(f"끝: 문서 {n}건 임베딩 · 경과 {_fmt_secs(time.perf_counter() - start)}", flush=True)
+    stats: dict[str, int] = {}
+    n = update_vectors(
+        st, conn, embedder, key, should_stop=lambda: stop["flag"], on_doc=_progress,
+        stats_out=stats,
+    )  # fmt: skip
+    print(
+        f"끝: 문서 {n}건 갱신 (청크 새로 계산 {stats.get('embedded', 0)} · "
+        f"다시 씀 {stats.get('reused', 0)}) · 경과 {_fmt_secs(time.perf_counter() - start)}",
+        flush=True,
+    )
     conn.close()
 
 

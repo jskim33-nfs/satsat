@@ -91,6 +91,69 @@ def test_reextract_changes_signature(env) -> None:
     assert update_vectors(storage, conn, emb, KEY) == 1
 
 
+def test_reextract_reuses_vectors_by_text(env) -> None:
+    """재추출로 청크 id만 바뀌면 모델 없이 예전 벡터를 다시 쓴다 (전체 재임베딩 낭비 방지)."""
+    storage, conn = env
+    emb = ConceptEmbedder()
+    update_vectors(storage, conn, emb, KEY)
+    sha = conn.execute("SELECT sha256 FROM chunks GROUP BY sha256 HAVING COUNT(*) > 1").fetchone()[
+        0
+    ]
+    n = conn.execute("SELECT COUNT(*) FROM chunks WHERE sha256=?", (sha,)).fetchone()[0]
+    before = load_vectors(storage, conn, KEY, emb)
+    q = emb.embed_query("자동차")
+    top_before = before.search(q, 1)[0]
+    old_ids = {r[0] for r in conn.execute("SELECT id FROM chunks WHERE sha256=?", (sha,))}
+    conn.execute("DELETE FROM extractions WHERE sha256=?", (sha,))
+    conn.execute(  # 자리 차지용 행: 새 청크가 꼭 다른 id를 받게
+        "INSERT INTO chunks(id, sha256, page_no, seq, heading_path, text, chunk_type) "
+        "VALUES ((SELECT MAX(id) + 1 FROM chunks), 'placeholder', 1, 0, '', '자리', 'body')"
+    )
+    conn.commit()
+    extract_job(storage, conn, sha)
+    conn.execute("DELETE FROM chunks WHERE sha256='placeholder'")
+    conn.commit()
+    assert not old_ids & {
+        r[0] for r in conn.execute("SELECT id FROM chunks WHERE sha256=?", (sha,))
+    }
+    stats: dict[str, int] = {}
+    assert update_vectors(storage, conn, emb, KEY, stats_out=stats) == 1
+    assert stats == {"embedded": 0, "reused": n}
+    after = load_vectors(storage, conn, KEY, emb)
+    top_after = after.search(q, 1)[0]
+    assert (top_after.sha256, top_after.page_no) == (top_before.sha256, top_before.page_no)
+    assert top_after.chunk_id in {r[0] for r in conn.execute("SELECT id FROM chunks")}  # 새 id
+    # 청크 하나의 글이 바뀌면 그 청크만 새로 계산
+    conn.execute("UPDATE chunks SET text = text || ' 추가' WHERE id=(SELECT MIN(id) FROM chunks "
+                 "WHERE sha256=?)", (sha,))  # fmt: skip
+    conn.commit()
+    stats = {}
+    update_vectors(storage, conn, emb, KEY, stats_out=stats)
+    assert stats == {"embedded": 1, "reused": n - 1}
+
+
+def test_old_blob_without_text_keys_is_backfilled_without_model(env) -> None:
+    import io
+
+    storage, conn = env
+    emb = ConceptEmbedder()
+    update_vectors(storage, conn, emb, KEY)
+    for sha, blob_id in conn.execute("SELECT sha256, blob_id FROM doc_vectors").fetchall():
+        with np.load(io.BytesIO(storage.blobs.get(blob_id))) as z:  # 예전 형식: ids·vecs만
+            buf = io.BytesIO()
+            np.savez(buf, ids=z["ids"], vecs=z["vecs"])
+        storage.blobs.put_named("vectors", f"legacy:{sha}", buf.getvalue())
+        conn.execute(
+            "UPDATE doc_vectors SET text_keys=0, blob_id=? WHERE sha256=?",
+            (storage.blobs.named_id("vectors", f"legacy:{sha}"), sha),
+        )
+    conn.commit()
+    stats: dict[str, int] = {}
+    assert update_vectors(storage, conn, emb, KEY, stats_out=stats) == 2  # 지문만 채움
+    assert stats["embedded"] == 0
+    assert update_vectors(storage, conn, emb, KEY) == 0
+
+
 def test_vector_search_and_doc_filter(env) -> None:
     storage, conn = env
     emb = ConceptEmbedder()

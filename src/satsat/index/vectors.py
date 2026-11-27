@@ -25,6 +25,7 @@ from satsat.models.base import Embedder
 from satsat.store.storage import Storage
 
 BLOB_NAMESPACE = "vectors"
+KEY_BYTES = 16
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS doc_vectors (
@@ -47,6 +48,9 @@ _LIVE_SHAS = "SELECT DISTINCT sha256 FROM files WHERE status='done'"
 def ensure_schema(conn: sqlcipher3.Connection) -> None:
     lexical_schema(conn)
     conn.executescript(SCHEMA)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(doc_vectors)")}
+    if "text_keys" not in cols:  # 글 지문을 함께 저장했는지 (예전 묶음은 0 → 지문만 채움)
+        conn.execute("ALTER TABLE doc_vectors ADD COLUMN text_keys INTEGER NOT NULL DEFAULT 0")
 
 
 def _chunk_sig(rows: Iterable[tuple[int, str, str]]) -> str:
@@ -57,15 +61,29 @@ def _chunk_sig(rows: Iterable[tuple[int, str, str]]) -> str:
     return h.hexdigest()[:16]
 
 
-def _pack(ids: np.ndarray, vecs: np.ndarray) -> bytes:
+def _text_key(heading: str, text: str) -> bytes:
+    """청크 글 지문 (임베딩 입력과 같은 글). 재추출로 id가 바뀌어도 글이 같으면 벡터를 다시 쓴다."""
+    return hashlib.blake2b(chunk_index_text(heading, text).encode(), digest_size=KEY_BYTES).digest()
+
+
+def _pack(ids: np.ndarray, vecs: np.ndarray, keys: list[bytes]) -> bytes:
     buf = io.BytesIO()
-    np.savez(buf, ids=ids.astype(np.int64), vecs=vecs.astype(np.float16))
+    key_arr = np.frombuffer(b"".join(keys), dtype=np.uint8).reshape(len(keys), KEY_BYTES)
+    np.savez(buf, ids=ids.astype(np.int64), vecs=vecs.astype(np.float16), keys=key_arr)
     return buf.getvalue()
 
 
 def _unpack(data: bytes) -> tuple[np.ndarray, np.ndarray]:
     with np.load(io.BytesIO(data), allow_pickle=False) as z:
         return z["ids"], z["vecs"]
+
+
+def _unpack_by_key(data: bytes) -> dict[bytes, np.ndarray]:
+    """글 지문 → 벡터 (지문이 없는 예전 묶음이면 빈 사전)."""
+    with np.load(io.BytesIO(data), allow_pickle=False) as z:
+        if "keys" not in z.files:
+            return {}
+        return {bytes(k): v for k, v in zip(z["keys"], z["vecs"], strict=True)}
 
 
 def update_vectors(
@@ -77,17 +95,24 @@ def update_vectors(
     sha: str | None = None,
     should_stop: Callable[[], bool] = lambda: False,
     on_doc: Callable[[int, int], None] | None = None,
+    stats_out: dict[str, int] | None = None,
 ) -> int:
-    """벡터가 없거나 낡은 문서를 임베딩한다. 처리한 문서 수. 문서 단위라 중단해도 이어서 된다."""
+    """벡터가 없거나 낡은 문서를 임베딩한다. 처리한 문서 수. 문서 단위라 중단해도 이어서 된다.
+
+    재추출로 청크 id만 바뀐 경우: 같은 모델 버전의 예전 벡터 중 글 지문이 같은 청크는 다시 쓰고,
+    새로 생기거나 바뀐 청크만 모델로 임베딩한다 (전체 재추출 뒤 전체 재임베딩 방지).
+    지문이 없는 예전 묶음은 청크가 그대로면 모델 없이 지문만 채운다.
+    stats_out을 주면 {"embedded": 모델로 계산한 청크 수, "reused": 다시 쓴 청크 수}를 채운다."""
     ensure_schema(conn)
     if sha is not None:
         shas = [sha]
     else:
         shas = [r[0] for r in conn.execute(f"{_LIVE_SHAS} ORDER BY sha256")]
     existing = {
-        r[0]: (r[1], r[2], r[3])
+        r[0]: (r[1], r[2], r[3], r[4])
         for r in conn.execute(
-            "SELECT sha256, model_version, chunk_sig, blob_id FROM doc_vectors WHERE model_key=?",
+            "SELECT sha256, model_version, chunk_sig, blob_id, text_keys FROM doc_vectors "
+            "WHERE model_key=?",
             (key,),
         )
     }
@@ -97,24 +122,47 @@ def update_vectors(
             "SELECT id, heading_path, text FROM chunks WHERE sha256=? ORDER BY id", (s,)
         ).fetchall()
         prev = existing.get(s)
-        if prev and prev[0] == embedder.version and prev[1] == _chunk_sig(rows):
+        if prev and prev[0] == embedder.version and prev[1] == _chunk_sig(rows) and prev[3]:
             continue
         todo.append((s, rows))
 
     done = 0
+    stats = {"embedded": 0, "reused": 0}
     for s, rows in todo:
         if should_stop():
             break
         ids = np.array([r[0] for r in rows], dtype=np.int64)
-        vecs = embedder.embed_documents([chunk_index_text(r[1], r[2]) for r in rows])
+        keys = [_text_key(r[1], r[2]) for r in rows]
+        old = existing.get(s)
+        reuse: dict[bytes, np.ndarray] = {}
+        if old and old[0] == embedder.version and storage.blobs.exists(old[2]):
+            data = storage.blobs.get(old[2])
+            reuse = _unpack_by_key(data)
+            if not reuse and old[1] == _chunk_sig(rows):  # 지문 없는 예전 묶음, 청크 그대로
+                _, old_vecs = _unpack(data)
+                reuse = dict(zip(keys, old_vecs, strict=True))
+        missing = [i for i, k in enumerate(keys) if k not in reuse]
+        new_vecs = (
+            embedder.embed_documents([chunk_index_text(rows[i][1], rows[i][2]) for i in missing])
+            if missing
+            else np.zeros((0, embedder.dim), dtype=np.float32)
+        )
+        fresh = dict(zip((keys[i] for i in missing), new_vecs, strict=True))
+        vecs = (
+            np.stack([fresh[k] if k in fresh else reuse[k] for k in keys]).astype(np.float32)
+            if rows
+            else np.zeros((0, embedder.dim), dtype=np.float32)
+        )
+        stats["embedded"] += len(missing)
+        stats["reused"] += len(rows) - len(missing)
         sig = _chunk_sig(rows)
         blob_id = storage.blobs.put_named(
-            BLOB_NAMESPACE, f"{key}:{embedder.version}:{s}:{sig}", _pack(ids, vecs)
+            BLOB_NAMESPACE, f"{key}:{embedder.version}:{s}:{sig}", _pack(ids, vecs, keys)
         )
-        old = existing.get(s)
         with conn:
             conn.execute(
-                "INSERT OR REPLACE INTO doc_vectors VALUES (?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO doc_vectors(model_key, sha256, model_id, model_version, "
+                "blob_id, n, dim, chunk_sig, created_at, text_keys) VALUES (?,?,?,?,?,?,?,?,?,1)",
                 (key, s, embedder.model_id, embedder.version, blob_id, len(rows), embedder.dim,
                  sig, time.time()),
             )  # fmt: skip
@@ -123,6 +171,8 @@ def update_vectors(
         done += 1
         if on_doc:
             on_doc(done, len(todo))
+    if stats_out is not None:
+        stats_out.update(stats)
     return done
 
 
