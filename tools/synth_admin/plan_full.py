@@ -41,7 +41,11 @@ def _rng(*key: object) -> random.Random:
     return random.Random(int(h[:12], 16))
 
 
-RESEED = {"2025-fire-p2": 1}  # 사람이 점검해서 다시 뽑은 사진 (머리 없는 사람 등)
+RESEED = {
+    "2025-fire-p2": 1,
+    "2023-flood-meet": 1,
+    "2025-fire-meet": 1,
+}  # 사람이 점검해서 다시 뽑은 사진 (머리 없는 사람 등)
 
 
 def _seed(*key: object) -> int:
@@ -392,6 +396,7 @@ def disaster_specs(dz, idx: int) -> tuple[list[dict], list[dict], dict]:
                          f"{rng.choice(dists)} {rng.choice(DONGS)} {rng.choice(kinds_txt)}",
                          rng.choice(["현장 출동", "관계기관 전파", "주민 대피 안내", "통제 조치", "확인 중"]),
                          rng.choice(["완료", "완료", "완료", "진행 중"])])  # fmt: skip
+    log_rows.sort(key=lambda r: r[0])  # 일지는 시간순
     out.append({"id": f"{g}-log-xlsx", "group": g, "fmt": "xlsx", "date": str(e),
                 "path": f"{folder}/상황 접수 일지_{dz.name.replace(chr(39), '')}.xlsx",
                 "sheets": [{"name": "접수일지", "title": f"{dz.name} 상황 접수·처리 일지",

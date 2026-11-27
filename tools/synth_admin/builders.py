@@ -141,7 +141,8 @@ def write_xlsx(path: Path, sheets: list[dict]) -> None:
             ws.Range(ws.Cells(r, 1), ws.Cells(r + len(data) - 1, ncol)).Borders.LineStyle = 1
             if sh.get("total_row"):
                 ws.Rows(r + len(data) - 1).Font.Bold = True
-            ws.Columns.AutoFit()
+            # 제목 행(1행)은 빼고 맞춘다 — 넣으면 첫 열이 제목 길이만큼 넓어져 표가 두 쪽으로 갈라진다
+            ws.Range(ws.Cells(r, 1), ws.Cells(r + len(data) - 1, ncol)).Columns.AutoFit()
             del hdr, ws
         wb.Worksheets(1).Activate()
         wb.SaveAs(str(path), 51 if path.suffix.lower() == ".xlsx" else 56)

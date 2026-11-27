@@ -7,14 +7,20 @@
 - FLUX schnell은 부정 지시를 못 알아듣고 오히려 그린다('no flags' → 깃발) → 있는 것만 묘사.
 - 여럿이 앉은 단체 사진은 몸이 섞인다(남자 상체+치마) → 서 있는 4~6명, 상반신 위주.
 - 'Korean'만 쓰면 중국풍 얼굴·건물이 나온다 → 서울의 현대 사무실·아파트 단지·보도사진 문체.
+- 민방위복은 연한 노란색·상아색. 'mustard'는 너무 진하다. 옷을 주어로 쓰면 사람 없는 점퍼가 서 있다.
+- 노점·골목 축제는 등롱·한자 간판(중국풍) → 간판 없는 한강 공원·지하철 출구로.
 """
 
 from __future__ import annotations
 
 # 재난 근무복: 사용자가 보여 준 보도사진의 옷 (2026-11-27). 무늬·견장·마크 없음.
+# 색: 한국 민방위복은 연한 노란색·상아색 (사용자 확인 2026-11-27). 겨자색·진한 노랑이면 다르다.
+# 점퍼만 사람 없이 서 있는 그림이 잦다 → '사람마다 입고 있다'로 쓰고 머리·얼굴을 함께 묘사
 JACKET = (
-    "plain matte mustard-yellow long-sleeved zip-up work jackets with a stand-up collar and two "
-    "plain chest pockets, completely plain fabric, worn over white shirts and dark ties"
+    "a plain long-sleeved zip-up work jacket in a very pale soft yellow, a light cream-ivory "
+    "yellow like butter or vanilla, low saturation pastel tone, with a stand-up collar and two "
+    "plain chest pockets, over a white shirt and dark tie; every jacket is worn by a real person "
+    "with a visible head and face"
 )
 
 COMMON = (
