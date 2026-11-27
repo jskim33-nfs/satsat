@@ -16,6 +16,7 @@ import io
 import json
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -84,6 +85,36 @@ class _PidRecorder:
         self.pidfile.write_text(json.dumps(new), encoding="ascii")
 
 
+HANCOM_PDF_PRINTER = "Hancom PDF"
+PRINT_WAIT_SECONDS = 300
+
+
+def _pdf_printer() -> str | None:
+    """한컴 PDF 프린터 이름. 종이 프린터로 나가지 않게 포트까지 PDF 포트인지 확인. 없으면 None."""
+    try:
+        import win32print
+
+        for p in win32print.EnumPrinters(win32print.PRINTER_ENUM_LOCAL, None, 2):
+            if p["pPrinterName"] == HANCOM_PDF_PRINTER and p["pPortName"].startswith("Hancom PDF"):
+                return HANCOM_PDF_PRINTER
+    except Exception:  # pywin32 없음·조회 실패 → 인쇄 경로를 쓰지 않는다
+        return None
+    return None
+
+
+def _wait_file(path: Path) -> None:
+    """프린터가 파일을 다 쓸 때까지 (크기가 1초 동안 그대로면 끝)."""
+    deadline = time.monotonic() + PRINT_WAIT_SECONDS
+    last = -1
+    while time.monotonic() < deadline:
+        size = path.stat().st_size if path.exists() else -1
+        if size > 0 and size == last:
+            return
+        last = size
+        time.sleep(1.0)
+    raise ConvertError("한글 PDF 인쇄 결과를 기다리다 시간 초과")
+
+
 def _hancom(src: Path, out: Path, rec: _PidRecorder) -> EngineResult:
     import win32com.client as win32
 
@@ -99,12 +130,29 @@ def _hancom(src: Path, out: Path, rec: _PidRecorder) -> EngineResult:
         if not hwp.Open(str(src), fmt, "forceopen:true;suspendpassword:true;versionwarning:false"):
             raise ProtectedDocumentError("한글에서 열기 실패(암호·DRM·손상 가능)")
         native = int(hwp.PageCount)
+        pr = hwp.HParameterSet.HPrint
+        hwp.HAction.GetDefault("Print", pr.HSet)
+        method = int(pr.PrintMethod)
+        printer = _pdf_printer() if method != 0 else None
+        if printer:
+            # 문서에 '모아 찍기' 등 인쇄 방식이 저장돼 있으면 FileSaveAsPdf·SaveAs 모두 그 설정을
+            # 따라 A4 한 면에 여러 쪽이 들어간 PDF가 된다 (쪽 번호가 원본과 달라짐, 11-27 실측).
+            # → PDF 프린터로 인쇄 방식 0(기본: 한 쪽씩)으로 '인쇄'해 파일로 받는다.
+            pr.PrintMethod = 0
+            pr.PrinterName = printer
+            pr.PrintToFile = 1
+            pr.filename = str(out)
+            pr.NumCopy = 1
+            if not hwp.HAction.Execute("Print", pr.HSet):
+                raise ConvertError("한글 PDF 인쇄 실패")
+            _wait_file(out)
+            return EngineResult(native, {"print_method": method, "printed_pdf": True})
         act = hwp.HParameterSet.HFileOpenSave
         hwp.HAction.GetDefault("FileSaveAsPdf", act.HSet)
         act.filename = str(out)
         act.Format = "PDF"
         hwp.HAction.Execute("FileSaveAsPdf", act.HSet)
-        return EngineResult(native)
+        return EngineResult(native, {"print_method": method} if method else {})
     finally:
         try:
             hwp.Clear(1)

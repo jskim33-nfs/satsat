@@ -119,6 +119,25 @@ def test_figure_page_scan_runs_once_per_document(env, monkeypatch) -> None:
     assert len(calls) == first  # 두 번째는 저장된 결과로
 
 
+def test_invalidate_reprocesses_from_conversion(env) -> None:
+    """다시 변환 표시: 결과·쪽 번호에 매인 그림 설명을 지우고 대기로 → 다시 처리하면 돌아온다."""
+    from satsat.convert.pipeline import invalidate, page_mismatch_docs
+
+    storage, conn = env
+    describe_pages(storage, conn, FakeVlm([DESC]))
+    sha = _figs(conn)[0][0]
+    assert page_mismatch_docs(conn) == []
+    assert invalidate(conn, [sha]) == 1
+    assert (
+        conn.execute("SELECT status FROM files WHERE sha256=?", (sha,)).fetchone()[0] == "pending"
+    )
+    assert conn.execute("SELECT COUNT(*) FROM page_figs WHERE sha256=?", (sha,)).fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM renditions WHERE sha256=?", (sha,)).fetchone()[0] == 0
+    assert process_pending(conn, make_handler(storage, conn)).done == 1
+    assert conn.execute("SELECT COUNT(*) FROM renditions WHERE sha256=?", (sha,)).fetchone()[0] == 1
+    assert describe_pages(storage, conn, FakeVlm([DESC])).described == 1  # 다시 설명
+
+
 def test_group_members_and_external_model(env) -> None:
     storage, conn = env
     a, b = [r[0] for r in conn.execute(

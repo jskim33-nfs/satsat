@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import shutil
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -323,6 +323,36 @@ def _save(
             ),
         )  # fmt: skip
         conn.executemany("INSERT INTO pages VALUES (?,?,?,?,?,?,?,?)", rows)
+
+
+def page_mismatch_docs(conn: sqlcipher3.Connection) -> list[str]:
+    """원본 프로그램이 알려 준 쪽 수와 변환 PDF 쪽 수가 다른 문서."""
+    ensure_schema(conn)
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT r.sha256 FROM renditions r JOIN files f ON f.sha256 = r.sha256 "
+        "WHERE f.status='done' AND r.native_pages IS NOT NULL AND r.native_pages != r.page_count"
+    )]  # fmt: skip
+
+
+def invalidate(conn: sqlcipher3.Connection, shas: Sequence[str]) -> int:
+    """문서를 처음부터 다시 처리하게 표시: 변환·추출 결과와 쪽 번호에 매인 판독(OCR·그림 설명)을
+    지우고 파일을 대기(pending)로. 다음 index/update가 변환부터 다시 한다. 표시한 파일 수."""
+    ensure_schema(conn)
+    n = 0
+    with conn:
+        for sha in shas:
+            conn.execute("DELETE FROM renditions WHERE sha256=?", (sha,))
+            for table in ("extractions", "page_ocr", "page_figs", "fig_scans"):
+                if conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+                ).fetchone():
+                    conn.execute(f"DELETE FROM {table} WHERE sha256=?", (sha,))
+            n += conn.execute(
+                "UPDATE files SET status='pending', attempts=0, error=NULL, updated_at=? "
+                "WHERE sha256=? AND status='done'",
+                (time.time(), sha),
+            ).rowcount
+    return n
 
 
 def make_handler(

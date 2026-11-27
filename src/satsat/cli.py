@@ -473,6 +473,26 @@ def cmd_update(st: Storage, settings: Settings, args: argparse.Namespace) -> Non
     conn.close()
 
 
+def cmd_reconvert(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
+    """문서를 변환부터 다시 하게 표시 (--mismatch: 원본과 쪽 수가 다른 문서, --sha: 지정 문서).
+    실제 처리는 이어서 'update'(또는 index·ocr·figures·embed)가 한다."""
+    conn = st.connect()
+    shas = list(args.sha or [])
+    if args.mismatch:
+        shas += convert_pl.page_mismatch_docs(conn)
+    known = {r[0] for r in conn.execute("SELECT sha256 FROM files")}
+    unknown = [s for s in shas if s not in known]
+    if unknown:
+        conn.close()
+        sys.exit(f"색인에 없는 문서 ID {len(unknown)}개")
+    n = convert_pl.invalidate(conn, sorted(set(shas)))
+    conn.close()
+    print(
+        f"다시 처리할 문서 {len(set(shas))}건 (파일 {n}개) 표시 — 'update'를 실행하세요.",
+        flush=True,
+    )
+
+
 def cmd_security_scan(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
     """실제 환경 평문 점검: 실제 문서 조각을 데이터 폴더·임시 폴더에서 찾는다 (조각은 출력 안 함).
     평문이 보인 파일이 있으면 종료 코드 1."""
@@ -590,6 +610,9 @@ def main(argv: list[str] | None = None) -> None:
     up.add_argument("--ocr-model", default=DEFAULT_OCR_MODEL)
     up.add_argument("--figure-model", default="gemma4:31b")
     up.add_argument("--no-figures", action="store_true", help="그림 설명 단계 건너뜀")
+    rc = sub.add_parser("reconvert", help="문서를 변환부터 다시 하게 표시 (쪽 수 불일치 등)")
+    rc.add_argument("--mismatch", action="store_true", help="원본과 쪽 수가 다른 문서 전부")
+    rc.add_argument("--sha", action="append", help="문서 ID (sha256)")
     sc = sub.add_parser("security-scan", help="실제 환경 평문 점검 (데이터·임시 폴더)")
     sc.add_argument("--samples", type=int, default=20, help="뽑을 실제 문서 조각 수")
     sc.add_argument("--extra", type=Path, action="append", default=[], help="함께 훑을 폴더")
@@ -620,6 +643,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_variants(st, settings, args)
     elif args.cmd == "update":
         cmd_update(st, settings, args)
+    elif args.cmd == "reconvert":
+        cmd_reconvert(st, settings, args)
     elif args.cmd == "security-scan":
         cmd_security_scan(st, settings, args)
     elif args.cmd == "serve":
