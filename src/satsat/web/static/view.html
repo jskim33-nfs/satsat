@@ -7,7 +7,7 @@
 <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
+<body class="view-page">
 <header class="top">
   <a class="brand" href="/" aria-label="샅샅 처음 화면"><img src="/static/logo.svg" alt=""><span class="word">샅샅</span></a>
   <div class="status">
@@ -18,11 +18,12 @@
 </header>
 <div class="view-bar">
   <button id="back" class="iconbtn" type="button">‹ 결과로 돌아가기</button>
-  <span id="doc-title" class="doc"></span>
+  <span id="doc-title" class="vb-title"></span>
   <span id="page-label" class="pg"></span>
   <button id="prev" class="iconbtn" type="button" title="앞 쪽 (←)">‹</button>
   <button id="next" class="iconbtn" type="button" title="다음 쪽 (→)">›</button>
   <button id="zoom-out" class="iconbtn" type="button" title="축소">−</button>
+  <button id="zoom-fit" class="iconbtn" type="button" title="창에 맞춤">맞춤</button>
   <span id="zoom-label" class="pg">100%</span>
   <button id="zoom-in" class="iconbtn" type="button" title="확대">＋</button>
 </div>
@@ -32,18 +33,49 @@
     <nav id="strip" class="strip" aria-label="앞뒤 쪽"></nav>
   </section>
   <aside class="text-pane">
-    <div id="cited-note" class="cited-note" hidden></div>
-    <h2>이 쪽의 글 (원문 추출)</h2>
-    <pre id="page-text"></pre>
-    <div id="ocr-box" hidden>
+    <section id="cited-box" class="side-box cited" hidden>
+      <h2>답변에서 이 쪽을 인용한 문장</h2>
+      <ul id="cited-list" class="cited-list"></ul>
+      <p id="cited-note" class="ai-note"></p>
+    </section>
+    <section id="match-box" class="side-box" hidden>
+      <h2>검색어와 맞는 부분</h2>
+      <ul id="match-list" class="match-list"></ul>
+    </section>
+    <section id="fig-box" class="side-box" hidden>
+      <h2>그림 설명 <span class="badge ai">AI</span></h2>
+      <p id="fig-text" class="side-text"></p>
+      <p class="ai-note">원문이 아니라 AI가 쪽 안의 그림을 보고 쓴 설명입니다. 왼쪽 이미지로 확인하세요.</p>
+    </section>
+    <section id="ocr-box" class="side-box" hidden>
       <h2>OCR(AI 판독) <span id="ocr-agree" class="badge ai"></span></h2>
       <p class="ai-note">원문이 아니라 AI가 페이지 이미지에서 읽은 글자입니다. 근거로 쓸 때는 왼쪽 이미지로 확인하세요.</p>
       <pre id="ocr-text"></pre>
-    </div>
-    <div id="notes-box" hidden>
+    </section>
+    <section id="hits-box" class="side-box" hidden>
+      <h2>이 문서에서 검색에 걸린 쪽</h2>
+      <div id="hit-pages" class="hit-pages"></div>
+    </section>
+    <section id="notes-box" class="side-box" hidden>
       <h2>발표자 노트</h2>
       <pre id="page-notes"></pre>
-    </div>
+    </section>
+    <section class="side-box">
+      <h2>문서 정보</h2>
+      <dl class="doc-info">
+        <dt>파일</dt><dd id="doc-name" class="path"></dd>
+        <dt>형식</dt><dd id="doc-fmt"></dd>
+        <dt>쪽 수</dt><dd id="doc-pages"></dd>
+      </dl>
+      <div id="variants-box" hidden>
+        <h3>같은 내용의 다른 판</h3>
+        <ul id="variants" class="variant-links"></ul>
+      </div>
+    </section>
+    <details id="raw-box" class="side-box raw">
+      <summary>이 쪽에서 뽑은 글 전체</summary>
+      <pre id="page-text"></pre>
+    </details>
     <p class="locked">원본 파일 내려받기는 막혀 있습니다. 렌더링된 페이지만 볼 수 있습니다.</p>
   </aside>
 </main>

@@ -212,6 +212,42 @@ def test_history_is_per_user_and_page_strip(client, ctx) -> None:
     assert client.get("/api/me").json()["examples"] == ["예시 질문 하나"]
 
 
+def test_page_side_panel(client, ctx) -> None:
+    """원본 화면 오른쪽: 맞는 줄, 그림 설명, 인용한 답변 문장(보관분만), 걸린 쪽, 문서 정보."""
+    _login(client)
+    top = client.get("/api/search", params={"q": "접근통제 정책", "mode": "keyword"}).json()
+    sha = top["hits"][0]["doc_id"]
+    with ctx.conn:
+        ctx.conn.execute(
+            "INSERT INTO page_figs(sha256, page_no, job_version, model, text, created_at) "
+            "VALUES (?, 2, 1, 'fake', '구성도: 합성 상자 세 개가 화살표로 이어진다.', 0)",
+            (sha,),
+        )
+    plain = client.get(f"/api/page/{sha}/2").json()
+    assert plain["matches"] == [] and plain["cited"] == [] and plain["hit_pages"] == []
+    assert plain["figure"].startswith("구성도") and plain["doc"]["fmt"] and plain["doc"]["name"]
+
+    page = client.get(f"/api/page/{sha}/2", params={"q": "접근통제 정책", "hits": "2,1,2"}).json()
+    assert page["matches"] and len(page["matches"]) <= 3
+    for m in page["matches"]:
+        assert m["terms"] and all(t in m["text"].lower() for t in m["terms"])
+    assert [h["page_no"] for h in page["hit_pages"]] == [1, 2]  # 중복 없이 쪽 순서
+    assert page["cited"] == []  # 답변을 만든 적 없으면 비어 있음 (여기서 새로 만들지 않음)
+
+    # 보관된 답변이 있으면 이 쪽을 인용한 문장만
+    ctx.answer_cache[("reviewer", "접근통제 정책", "hybrid")] = (time.monotonic(), {
+        "sentences": [{"text": "합성 문장 가", "evidence": [1], "kind": "quote"},
+                      {"text": "합성 문장 나", "evidence": [2], "kind": "summary"}],
+        "evidence": [{"n": 1, "doc_id": sha, "page_no": 2}, {"n": 2, "doc_id": sha, "page_no": 1}],
+    })  # fmt: skip
+    cited = client.get(f"/api/page/{sha}/2", params={"q": "접근통제 정책"}).json()["cited"]
+    assert cited == [{"text": "합성 문장 가", "kind": "quote", "n": [1]}]
+    client.post("/api/logout", headers=H)
+    _login(client, "admin", ADMIN_PW)  # 남의 답변은 안 보임
+    assert client.get(f"/api/page/{sha}/2", params={"q": "접근통제 정책"}).json()["cited"] == []
+    assert client.get(f"/api/page/{sha}/2", params={"hits": "1;2"}).status_code == 422
+
+
 def test_only_page_images_are_served(client, ctx) -> None:
     _login(client)
     pdf_id = ctx.conn.execute("SELECT pdf_id FROM renditions LIMIT 1").fetchone()[0]

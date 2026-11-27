@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from satsat.answer import NOT_FOUND, answer_from_evidence, build_evidence
 from satsat.config import Settings
+from satsat.extract.figures import ensure_schema as fig_schema
 from satsat.extract.ocrjob import ensure_schema as ocr_schema
 from satsat.extract.ocrjob import page_ocr_info
 from satsat.models.base import ChatModel
@@ -54,6 +55,9 @@ SECURITY_HEADERS = {
 }
 HISTORY_MAX = 8
 PAGE_STRIP = 4  # 원본 화면 쪽 띠: 앞뒤로 이만큼
+MATCH_LINES = 3  # 원본 화면 "검색어와 맞는 부분" 줄 수
+MATCH_LINE_CHARS = 300
+HIT_PAGES_MAX = 20  # 원본 화면 "이 문서에서 검색에 걸린 다른 쪽" 최대 개수
 RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20}
 ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
 # 같은 사용자·같은 질문은 이 시간 안에 다시 찾거나 만들지 않는다 (원본 보고 돌아올 때)
@@ -142,6 +146,23 @@ def _group_members(ctx: AppContext, docs: set[str]) -> dict[str, list[dict]]:
     return out
 
 
+def _matched_lines(text: str, weights: dict[str, float], top: int = MATCH_LINES) -> list[dict]:
+    """쪽 글에서 검색어(확장 포함)가 가장 많이 든 줄 → [{text, terms}] (쪽 안 순서대로).
+
+    terms는 화면에서 강조할 낱말. 원래 질의 낱말이 확장 낱말보다 무겁다(weights)."""
+    terms = sorted((t for t in weights if len(t) >= 2), key=len, reverse=True)
+    scored = []
+    for i, line in enumerate(ln.strip() for ln in text.splitlines()):
+        if not line:
+            continue
+        low = line.lower()
+        found = [t for t in terms if t in low]
+        if found:
+            scored.append((sum(weights[t] for t in found), i, line[:MATCH_LINE_CHARS], found))
+    best = sorted(scored, key=lambda x: (-x[0], x[1]))[:top]
+    return [{"text": ln, "terms": found} for _, _, ln, found in sorted(best, key=lambda x: x[1])]
+
+
 def _is_public(path: str) -> bool:
     return path in PUBLIC_PATHS or path.startswith("/static/")
 
@@ -152,6 +173,7 @@ def create_app(ctx: AppContext) -> FastAPI:
     with ctx.lock:
         auth.ensure_schema(ctx.conn)
         ocr_schema(ctx.conn)
+        fig_schema(ctx.conn)
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Any) -> Response:
@@ -356,11 +378,20 @@ def create_app(ctx: AppContext) -> FastAPI:
         return payload
 
     @app.get("/api/page/{doc_id}/{page_no}")
-    def api_page(request: Request, doc_id: str, page_no: int) -> dict:
+    def api_page(
+        request: Request,
+        doc_id: str,
+        page_no: int,
+        q: str = Query("", max_length=300),
+        hits: str = Query("", max_length=400, pattern=r"^[\d,]*$"),
+    ) -> dict:
+        """원본 확인 화면 한 쪽. q(검색어)가 오면 맞는 줄·이 쪽을 인용한 답변 문장도,
+        hits(검색에 걸린 쪽 번호 목록)가 오면 그 쪽들의 썸네일도 돌려준다."""
         s = session_of(request)
         limit(request, "page")
         if not _SHA_RE.fullmatch(doc_id) or page_no < 1:
             raise HTTPException(404, "없는 페이지입니다.")
+        hit_nos = sorted({int(x) for x in hits.split(",") if x})[:HIT_PAGES_MAX]
         with ctx.lock:
             live = ctx.conn.execute(
                 "SELECT 1 FROM files WHERE sha256=? AND status='done' LIMIT 1", (doc_id,)
@@ -385,7 +416,49 @@ def create_app(ctx: AppContext) -> FastAPI:
                 "ORDER BY page_no",
                 (doc_id, lo, lo + PAGE_STRIP * 2),
             ).fetchall()
+            fig = ctx.conn.execute(
+                "SELECT text FROM page_figs WHERE sha256=? AND page_no=? AND text != ''",
+                (doc_id, page_no),
+            ).fetchone()
+            hit_pages = (
+                ctx.conn.execute(
+                    "SELECT page_no, thumb_id FROM pages WHERE sha256=? AND page_no IN "
+                    f"({','.join('?' * len(hit_nos))}) ORDER BY page_no",
+                    (doc_id, *hit_nos),
+                ).fetchall()
+                if hit_nos
+                else []
+            )
+            name = ctx.conn.execute(
+                "SELECT MIN(rel_path) FROM files WHERE sha256=? AND status='done'", (doc_id,)
+            ).fetchone()[0]
+            # 이 쪽을 인용한 답변 문장: 이미 만든 답변(보관분)에서만. 여기서 새로 만들지 않는다.
+            cited: list[dict] = []
+            for key, (ts, ans) in ctx.answer_cache.items() if q.strip() else ():
+                if key[0] != s.username or key[1] != q.strip():
+                    continue
+                if time.monotonic() - ts >= CACHE_SECONDS:
+                    continue
+                ns = {
+                    e["n"] for e in ans["evidence"]
+                    if e["doc_id"] == doc_id and e["page_no"] == page_no
+                }  # fmt: skip
+                cited = [
+                    {"text": x["text"], "kind": x["kind"], "n": sorted(ns & set(x["evidence"]))}
+                    for x in ans["sentences"]
+                    if ns & set(x["evidence"])
+                ]
+                break
             auth.audit(ctx.conn, s.username, "view", f"{doc_id}:{page_no}", _ip(request))
+        page_text = text[0] if text else ""
+        matches: list[dict] = []
+        expand = getattr(ctx.provider, "expand", None)
+        if q.strip() and expand is not None:
+            weights = expand(q.strip()).weights
+            # 그림 설명은 바로 아래 칸에 따로 보이므로 여기서는 원문·OCR만
+            searchable = "\n".join(t for t in (page_text, (ocr or {}).get("text") or "") if t)
+            matches = _matched_lines(searchable, weights)
+        variants = next(iter(_group_members(ctx, {doc_id}).values()), [])
         return {
             "doc_id": doc_id,
             "title": ctx.provider.titles.get(doc_id, ""),
@@ -394,9 +467,18 @@ def create_app(ctx: AppContext) -> FastAPI:
             "image": f"/img/{page[0]}",
             "width": page[1],
             "height": page[2],
-            "text": text[0] if text else "",
+            "text": page_text,
             "notes": (text[1] or "") if text else "",
             "ocr": ocr,  # AI 판독 결과 (원문 아님) 또는 null
+            "figure": fig[0] if fig else None,  # AI 그림 설명 (원문 아님) 또는 null
+            "matches": matches,
+            "cited": cited,
+            "hit_pages": [{"page_no": n, "thumb": f"/img/{t}"} for n, t in hit_pages],
+            "doc": {
+                "name": Path(name or "").name,
+                "fmt": Path(name or "").suffix.lstrip(".").upper(),
+                "variants": [v for v in variants if v["doc_id"] != doc_id],
+            },
             "strip": [{"page_no": n, "thumb": f"/img/{t}"} for n, t in strip],
             "prev": page_no - 1 if page_no > 1 else None,
             "next": page_no + 1 if page_no < count else None,

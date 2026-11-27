@@ -28,10 +28,12 @@ function el(tag, cls, text) {
   return e;
 }
 
-function viewUrl(hit, n) {
+// pages: 이 문서에서 검색에 걸린 쪽들 → 원본 화면 오른쪽에 썸네일로
+function viewUrl(hit, n, pages) {
   const back = encodeURIComponent(location.search);
   const cite = n ? `&n=${n}` : "";
-  return `/view?doc=${hit.doc_id}&page=${hit.page_no}${cite}&back=${back}`;
+  const hits = pages && pages.length > 1 ? `&hits=${pages.map((h) => h.page_no).join(",")}` : "";
+  return `/view?doc=${hit.doc_id}&page=${hit.page_no}${cite}${hits}&back=${back}`;
 }
 
 function showHome(home) {
@@ -71,7 +73,7 @@ function renderDoc(d) {
   node.querySelector(".pages-n").textContent = d.pages.length > 1 ? `맞은 쪽 ${d.pages.length}개` : "";
 
   function select(h) {
-    const url = viewUrl(h);
+    const url = viewUrl(h, undefined, d.pages);
     thumbLink.href = url;
     title.href = url;
     if (h.thumb) { thumb.src = h.thumb; thumb.hidden = false; } else thumb.hidden = true;

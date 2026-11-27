@@ -175,11 +175,14 @@ body.home .top .brand, body.home .top .search { visibility: hidden; }
 
 /* ── 원본 확인 ── */
 .view-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line); flex-wrap: wrap; position: sticky; top: 51px; z-index: 2; }
-.view-bar .doc { font-weight: 700; flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-bar .vb-title { font-weight: 700; flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-bar .pg { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .iconbtn { min-width: 30px; height: 30px; padding: 0 8px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); }
 .iconbtn:disabled { opacity: .4; cursor: default; }
-.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: calc(100vh - 98px); }
+/* 원본 화면: 머리·도구 띠를 뺀 나머지 높이를 뷰어가 채운다 (바깥 스크롤 없음) */
+body.view-page { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+body.view-page .view-bar { position: static; }
+.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 380px; flex: 1; min-height: 0; }
 .page-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .page-scroll { flex: 1; overflow: auto; background: #e4e8ed; padding: 16px; text-align: center; min-height: 0; }
 #page-img { background: #fff; box-shadow: 0 1px 3px rgba(23,32,42,.2); }
@@ -190,9 +193,33 @@ body.home .top .brand, body.home .top .search { visibility: hidden; }
 .text-pane { overflow: auto; background: var(--surface); border-left: 1px solid var(--line); padding: 14px 16px; }
 .text-pane h2 { font-size: 12px; color: var(--muted); margin: 0 0 6px; font-weight: 700; }
 .text-pane pre { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.65; margin: 0 0 18px; }
-.cited-note { background: var(--mark-soft); border: 1px solid var(--mark); border-radius: var(--r-md); padding: 8px 10px; margin-bottom: 14px; font-size: 13px; }
+#page-img { max-width: none; display: inline-block; }
+.side-box { padding: 0 0 14px; margin: 0 0 14px; border-bottom: 1px solid var(--line-soft); }
+.side-box h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700; }
+.side-box.cited { background: var(--mark-soft); border: 1px solid var(--mark); border-radius: var(--r-md); padding: 10px 12px; }
+.cited-list, .match-list, .variant-links { list-style: none; margin: 0; padding: 0; }
+.cited-list li { font-size: 14px; line-height: 1.6; margin: 0 0 8px; }
+.cited-list .kind { font-size: 11px; font-weight: 700; color: var(--muted); margin-right: 6px; }
+.cited-list .quote .kind { color: var(--ok); }
+.cited-list .cite { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 4px; font-size: 11px; text-align: center; background: var(--action); color: #fff; border-radius: var(--r-sm); }
+.match-list li { font-size: 14px; line-height: 1.6; padding: 6px 0 6px 10px; border-left: 3px solid var(--mark); margin: 0 0 6px; }
+.match-list mark { background: var(--mark-soft); box-shadow: inset 0 -2px 0 var(--mark); color: inherit; padding: 0 1px; }
+.side-text { font-size: 14px; line-height: 1.65; margin: 0 0 6px; }
+.hit-pages { display: flex; flex-wrap: wrap; gap: 6px; }
+.hit-pages button { border: 1px solid var(--line); background: #fff; padding: 2px 2px 3px; width: 58px; font-size: 11px; color: var(--muted); }
+.hit-pages button[aria-current="true"] { border-color: var(--action); outline: 2px solid var(--action); color: var(--action); font-weight: 700; }
+.hit-pages img { width: 52px; height: 68px; object-fit: cover; object-position: top; display: block; margin-bottom: 2px; }
+.doc-info { display: grid; grid-template-columns: 52px 1fr; gap: 4px 8px; margin: 0; font-size: 13px; }
+.doc-info dt { color: var(--muted); }
+.doc-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.doc-info .path { font-family: Consolas, "D2Coding", monospace; font-size: 12px; }
+.variant-links li { font-size: 13px; margin: 0 0 4px; }
+.variant-links .fmt { margin-left: 6px; font-size: 11px; color: var(--muted); }
+.raw summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 700; }
+.raw pre { margin-top: 8px; }
 .locked { font-size: 11px; color: var(--muted); }
 @media (max-width: 900px) {
+  body.view-page { height: auto; overflow: visible; }
   .viewer { grid-template-columns: 1fr; height: auto; }
   .page-scroll { min-height: 70vh; }
   .text-pane { border-left: 0; border-top: 1px solid var(--line); }
