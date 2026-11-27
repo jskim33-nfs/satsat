@@ -31,7 +31,7 @@ CANDIDATE_CHUNKS = 300  # BM25에서 가져올 청크 후보
 CANDIDATE_TITLES = 50
 TITLE_PAGES_PER_DOC = 3  # 파일 이름 순위에서 문서당 펼칠 쪽 수
 TITLE_WEIGHT = 1.0  # 파일 이름 순위의 RRF 가중치 (평가로 조정)
-VECTOR_WEIGHT = 1.0  # 벡터 순위의 RRF 가중치 (평가로 조정)
+VECTOR_WEIGHT = 1.5  # 벡터 순위의 RRF 가중치 (2026-11-27 평가로 1.0 → 1.5, D-28)
 SNIPPET_CHARS = 160
 # 표기 변형을 의미 검색에 반영하는 방식 (평가로 결정, D-27): none | append(질의 뒤에 덧붙임)
 # | second(낱말을 바꾼 질의로 한 번 더 검색해 낮은 가중치로 더함)

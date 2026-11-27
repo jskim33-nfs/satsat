@@ -115,6 +115,39 @@ def test_groups_follow_content_and_doc_codes(ctx) -> None:
     assert load_groups(conn) == {}
 
 
+def test_same_name_other_format_is_grouped(tmp_path: Path) -> None:
+    """이름이 같은 다른 형식: 쪽 수가 같으면 글 순서가 달라도(또는 글이 없어도) 묶는다."""
+    if FONT_PATH is None:
+        pytest.skip("한글 글꼴 없음")
+    from PIL import Image
+
+    src = tmp_path / "원본"
+    (src / "a").mkdir(parents=True)
+    (src / "b").mkdir()
+    make_text_pdf(src / "a" / "합성 현장 점검 기록.pdf", [[(11, SENT[0]), (11, SENT[1])]])
+    Image.new("RGB", (300, 400), "white").save(
+        src / "b" / "합성 현장 점검 기록.png"
+    )  # 1쪽, 글 없음
+    make_text_pdf(src / "a" / "짧은이름.pdf", [[(11, SENT[2])]])
+    Image.new("RGB", (300, 400), "gray").save(src / "b" / "짧은이름.png")  # 이름이 짧아 규칙 밖
+    make_text_pdf(src / "a" / "합성 회의 기록 모음.pdf", _pages(OTHER))  # 3쪽
+    make_text_pdf(src / "b" / "합성 회의 기록 모음.pdf", _pages(FORM))  # 5쪽, 다른 내용
+    storage = Storage(tmp_path / "data", InMemoryKeyProvider(), require_encrypted_workdir=False)
+    conn = storage.connect()
+    sync(conn, (src,))
+    assert (
+        process_pending(conn, make_handler(storage, conn, tokenizer=KoreanTokenizer())).failed == 0
+    )
+    update_signatures(conn)
+    rebuild_groups(conn, CODE)
+    names = _names(conn)
+    groups: dict[str, set[str]] = {}
+    for sha, gid in load_groups(conn).items():
+        groups.setdefault(gid, set()).add(names[sha])
+    assert list(groups.values()) == [{"a/합성 현장 점검 기록.pdf", "b/합성 현장 점검 기록.png"}]
+    conn.close()
+
+
 def test_ai_figure_chunks_do_not_split_groups(ctx) -> None:
     """대표 문서에만 붙는 AI 그림 설명이 서명을 바꿔 묶음을 깨면 안 된다."""
     conn = ctx.conn

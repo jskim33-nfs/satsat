@@ -3,7 +3,8 @@
   python -m satsat.cli index          # 탐색 → 대기 파일 변환·추출·토큰 (재실행하면 이어서)
   python -m satsat.cli status         # 상태별·실패 사유별·품질 표시별 건수
   python -m satsat.cli status --paths # 파일 경로까지 (화면에만, 로그에 남기지 말 것)
-  python -m satsat.cli embed --model bge-m3   # 텍스트 벡터 (Ollama, 재실행하면 이어서)
+  python -m satsat.cli embed --model qwen3-embedding-4b  # 텍스트 벡터 (Ollama, 재실행하면 이어서)
+      검색에 쓰는 모델(SATSAT_EMBEDDER)만 갱신한다. bge-m3 등 비교용 색인은 비교할 때만 (D-22 보완).
   python -m satsat.cli ocr            # 글자 레이어 없는 쪽 판독 (gemma4 + Windows OCR 교차 확인)
 
 설정은 환경 변수(SATSAT_DATA_DIR, SATSAT_SOURCE_DIRS)에서 읽고, 명령 인자로 덮어쓸 수 있다.
@@ -49,6 +50,11 @@ def _settings(args: argparse.Namespace) -> Settings:
 def open_storage(settings: Settings) -> Storage:
     """운영 저장소: 키는 Windows 자격 증명 관리자 (keycli init으로 만든 것)."""
     return Storage(settings.data_dir, WindowsCredentialKeyProvider())
+
+
+def _embed_hint(settings: Settings) -> str:
+    """임베딩 갱신 안내: 검색에 쓰는 모델 하나만 (비교용 bge-m3 등은 비교할 때만 갱신)."""
+    return f"'embed --model {settings.embedder or '<SATSAT_EMBEDDER>'}'"
 
 
 def _fmt_secs(s: float) -> str:
@@ -109,7 +115,8 @@ def cmd_index(st: Storage, settings: Settings) -> None:
     report = process_pending(conn, handler, should_stop=lambda: stop["flag"], on_progress=_progress)
     redone, refailed = reextract_stale(st, conn, tokenizer, should_stop=lambda: stop["flag"])
     if redone or refailed:
-        print(f"추출 규칙 변경으로 다시 추출: {redone}건 · 실패 {refailed}건 (cli embed 필요)")
+        hint = _embed_hint(settings)
+        print(f"추출 규칙 변경으로 다시 추출: {redone}건 · 실패 {refailed}건 ({hint} 필요)")
     if not stop["flag"]:
         refresh_groups(conn, settings)
     print(
@@ -343,7 +350,7 @@ def cmd_figures(st: Storage, settings: Settings, args: argparse.Namespace) -> No
     )
     if rep.docs:
         refresh_groups(conn, settings)
-        print("검색에 반영하려면 embed 명령(두 모델)을 실행하고 웹 서버를 다시 시작하세요.")
+        print(f"검색에 반영하려면 {_embed_hint(settings)} 실행하고 웹 서버를 다시 시작하세요.")
     conn.close()
 
 

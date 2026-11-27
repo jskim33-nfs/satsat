@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from satsat.extract.sheets import CHUNK_TYPE, find_header, sheet_chunks
+from satsat.extract.sheets import CHUNK_TYPE, SUMMARY_TYPE, find_header, sheet_chunks
 
 SHEET = {
     "name": "물성",
@@ -29,11 +29,19 @@ def test_find_header_skips_title_and_numbers() -> None:
     assert find_header([["1", "2", "3"], ["4", "5", "6"]]) is None
 
 
+def test_table_summary_chunk() -> None:
+    summary = sheet_chunks([SHEET], start_seq=10, title="합성 물성 자료")[0]
+    assert summary.chunk_type == SUMMARY_TYPE and summary.seq == 10 and summary.page_no == 3
+    lines = summary.text.splitlines()
+    assert lines[0] == "합성 물성 자료 · 시트 물성 표"
+    assert lines[1] == "열: 물질명, 인화점(℃), 폭발하한(vol%)"
+    assert lines[2] == "행 5개: 가상물질A, 가상물질B, 가상물질C, 가상물질D, 가상물질E"
+
+
 def test_rows_become_header_value_chunks_on_right_page() -> None:
-    chunks = sheet_chunks([SHEET], start_seq=10)
-    assert all(c.chunk_type == CHUNK_TYPE for c in chunks)
+    chunks = [c for c in sheet_chunks([SHEET], start_seq=10) if c.chunk_type == CHUNK_TYPE]
     assert chunks[0].heading_path == "물성 > 합성 물질 물성표"
-    assert chunks[0].seq == 10
+    assert chunks[0].seq == 11  # 앞에 표 요약 조각
     assert (
         chunks[0].text.splitlines()[0] == "물질명: 가상물질A · 인화점(℃): -20 · 폭발하한(vol%): 2.5"
     )

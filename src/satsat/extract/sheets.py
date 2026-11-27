@@ -3,6 +3,7 @@
 인쇄 PDF만으로는 열이 쪽마다 갈리고(이름은 1쪽, 값은 2쪽), 쪽마다 반복되는 머리글 행이
 머리말로 지워져 행 하나를 묻는 질의가 묻힌다 → 변환 때 받은 셀 값(sidecar "sheets")으로
 "시트 > 표 제목" 아래 "머리글: 값 · 머리글: 값" 형태의 청크를 따로 만든다.
+숫자만 있는 표(월별 통계 등)는 행 조각이 질의와 이어지지 않아 시트마다 표 요약 조각을 하나 더 둔다.
 쪽 번호는 가로 쪽 나눔으로 계산한 그 행이 인쇄되는 쪽 (근거 = 문서 + 쪽 번호 유지).
 """
 
@@ -14,6 +15,7 @@ from collections.abc import Sequence
 from satsat.extract.structure import PATH_SEP, Chunk
 
 CHUNK_TYPE = "sheet_row"
+SUMMARY_TYPE = "sheet_table"  # 시트마다 한 개: 파일 이름·시트·열 이름·행 이름 (무슨 표인지)
 ROWS_PER_CHUNK = 1  # 한 행 = 한 청크 (여러 행을 묶으면 행 하나를 묻는 질의가 희석됨, 실측)
 MAX_CHUNK_CHARS = 500
 HEADER_SCAN = 10  # 머리글을 찾을 앞쪽 행 수
@@ -59,9 +61,39 @@ def _row_lines(sheet: dict) -> tuple[str, list[tuple[int, str]]]:
     return path, lines
 
 
-def sheet_chunks(sheets: Sequence[dict], start_seq: int = 0) -> list[Chunk]:
+def _summary(sheet: dict, title: str) -> str | None:
+    """표 요약 조각: 숫자만 가득한 표(월별 통계 등)도 '무슨 표인지'로 찾게.
+    '파일 이름 · 시트 / 열: 머리글들 / 행: 첫 칸 값들'. 머리글이 없으면 만들지 않는다."""
+    rows: list[list[str]] = sheet.get("rows") or []
+    h = find_header(rows)
+    if h is None:
+        return None
+    header = [rows[h][j] for j in _filled(rows[h])]
+    first = _filled(rows[h])[0]
+    labels = [
+        r[first] for r in rows[h + 1 :] if first < len(r) and r[first] and not _NUM.match(r[first])
+    ]
+    head = " · ".join(p for p in (title, f"시트 {sheet.get('name', '')}") if p)
+    parts = [f"{head} 표", f"열: {', '.join(header)}"]
+    if labels:
+        parts.append(f"행 {len(labels)}개: {', '.join(labels)}")
+    return "\n".join(parts)[:MAX_CHUNK_CHARS]
+
+
+def sheet_chunks(sheets: Sequence[dict], start_seq: int = 0, title: str = "") -> list[Chunk]:
     out: list[Chunk] = []
     for sheet in sheets:
+        summary = _summary(sheet, title)
+        if summary:
+            out.append(
+                Chunk(
+                    int(sheet.get("start_page", 1)),
+                    start_seq + len(out),
+                    PATH_SEP.join(p for p in (str(sheet.get("name", "")),) if p),
+                    summary,
+                    SUMMARY_TYPE,
+                )
+            )
         path, lines = _row_lines(sheet)
         groups: list[tuple[int, list[str]]] = []
         for page, line in lines:

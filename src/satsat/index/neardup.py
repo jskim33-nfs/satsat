@@ -8,6 +8,8 @@
 - 내용 겹침 = 문서 토큰 3-gram 집합의 Jaccard (MinHash 128개로 추정)
 - 같은 문서 번호(팩의 doc_code 정규식)인데 번호가 다르면 절대 묶지 않는다 (같은 양식의 다른 SOP)
 - 묶음: 겹침 ≥ STRONG, 또는 겹침 ≥ WEAK 이면서 (문서 번호가 같거나 파일 이름이 NAME 이상 비슷)
+- 이름(확장자 제외)이 같은 문서: 쪽 수가 같거나 낱말 겹침(순서 무시) ≥ SAME_NAME_BAG이면 묶음
+  (HWP·PDF는 글 순서가 달라 3-gram 겹침이 낮다, 2026-11-27 실측)
 - 사람이 "같은 문서 아님"으로 푼 쌍(dup_splits)은 묶지 않는다
 - 사슬 묶음 방지: 번호가 다른 두 묶음은 합치지 않는다
 
@@ -19,7 +21,7 @@ from __future__ import annotations
 import hashlib
 import re
 import zlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import PureWindowsPath
@@ -29,12 +31,15 @@ import sqlcipher3
 
 SIG_VERSION = 2  # 2: AI 그림 설명 청크 제외 (대표만 설명이 붙어 다른 판과 유사도가 떨어짐)
 SIG_SKIP_TYPES = ("figure",)  # 원문이 아닌 생성 청크는 서명에서 뺀다
+_SKIP_MARKS = ",".join("?" * len(SIG_SKIP_TYPES))
 NUM_PERM = 128
 SHINGLE = 3
 MIN_TOKENS = 30  # 이보다 짧은 문서(사진 한 장 등)는 묶지 않는다
 STRONG = 0.7
 WEAK = 0.4
 NAME = 0.9
+SAME_NAME_MIN = 6  # 이름 규칙은 확장자 뺀 이름이 이 글자 이상일 때만 ('감전'처럼 짧은 이름 제외)
+SAME_NAME_BAG = 0.6  # 이름이 같고 쪽 수가 다를 때: 낱말(순서 무시) 겹침이 이 이상이면 묶음
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS doc_sigs (
@@ -143,7 +148,7 @@ def rebuild_groups(conn: sqlcipher3.Connection, code_pattern: str | None = None)
         for sha, b in conn.execute("SELECT sha256, sig FROM doc_sigs WHERE sig IS NOT NULL")
         if sha in names
     }
-    docs = sorted(sigs)
+    docs = sorted(names)
     splits = {(a, b) for a, b in conn.execute("SELECT sha_a, sha_b FROM dup_splits")}
     codes = {d: doc_code(names[d], pat) for d in docs}
     stems = {d: _stem(names[d]) for d in docs}
@@ -157,29 +162,71 @@ def rebuild_groups(conn: sqlcipher3.Connection, code_pattern: str | None = None)
             x = parent[x]
         return x
 
-    if docs:
-        mat = np.stack([sigs[d] for d in docs])
-        for i, a in enumerate(docs):
+    def blocked(a: str, b: str) -> bool:
+        ca, cb = codes[a], codes[b]
+        return (min(a, b), max(a, b)) in splits or bool(ca and cb and ca != cb)
+
+    def union(a: str, b: str) -> None:
+        ra, rb = find(a), find(b)
+        if ra == rb:
+            return
+        ga, gb = group_code[ra], group_code[rb]
+        if ga and gb and ga != gb:  # 번호가 다른 두 묶음은 합치지 않는다
+            return
+        root, child = min(ra, rb), max(ra, rb)
+        parent[child] = root
+        group_code[root] = ga or gb
+
+    sig_docs = sorted(sigs)
+    if sig_docs:
+        mat = np.stack([sigs[d] for d in sig_docs])
+        for i, a in enumerate(sig_docs):
             sim = (mat[i + 1 :] == mat[i]).mean(axis=1)
             for j in np.nonzero(sim >= WEAK)[0]:
-                b = docs[i + 1 + int(j)]
+                b = sig_docs[i + 1 + int(j)]
                 s = float(sim[j])
-                ca, cb = codes[a], codes[b]
-                if (min(a, b), max(a, b)) in splits or (ca and cb and ca != cb):
+                if blocked(a, b):
                     continue
-                same_code = bool(ca and ca == cb)
+                same_code = bool(codes[a] and codes[a] == codes[b])
                 if not (s >= STRONG or same_code or (
                         SequenceMatcher(None, stems[a], stems[b]).ratio() >= NAME)):  # fmt: skip
                     continue
-                ra, rb = find(a), find(b)
-                if ra == rb:
+                union(a, b)
+
+    # 이름이 같은 다른 형식(HWP와 PDF 변환본 등): 글이 뽑히는 순서가 달라 3-gram 겹침이 낮게 나온다
+    # (실측: 이름·쪽 수 같은 쌍 66개가 겹침 0.03~0.40). 쪽 수가 같거나 낱말 겹침이 높으면 묶는다.
+    by_stem: dict[str, list[str]] = defaultdict(list)
+    for d in docs:
+        if len(stems[d]) >= SAME_NAME_MIN:
+            by_stem[stems[d]].append(d)
+    pages = dict(conn.execute("SELECT sha256, page_count FROM renditions"))
+    bags: dict[str, Counter[str]] = {}
+
+    def bag(d: str) -> Counter[str]:
+        if d not in bags:
+            bags[d] = Counter(
+                tok
+                for (t,) in conn.execute(
+                    "SELECT t.tokens FROM chunks c JOIN chunk_tokens t ON t.chunk_id = c.id "
+                    f"WHERE c.sha256=? AND c.chunk_type NOT IN ({_SKIP_MARKS})",
+                    (d, *SIG_SKIP_TYPES),
+                )
+                for tok in t.split()
+            )
+        return bags[d]
+
+    for same in by_stem.values():
+        for i, a in enumerate(same):
+            for b in same[i + 1 :]:
+                if blocked(a, b):
                     continue
-                ga, gb = group_code[ra], group_code[rb]
-                if ga and gb and ga != gb:  # 번호가 다른 두 묶음은 합치지 않는다
+                if pages.get(a) and pages.get(a) == pages.get(b):
+                    union(a, b)
                     continue
-                root, child = min(ra, rb), max(ra, rb)
-                parent[child] = root
-                group_code[root] = ga or gb
+                ba, bb = bag(a), bag(b)
+                union_n = sum((ba | bb).values())
+                if union_n and sum((ba & bb).values()) / union_n >= SAME_NAME_BAG:
+                    union(a, b)
 
     members: dict[str, list[str]] = defaultdict(list)
     for d in docs:

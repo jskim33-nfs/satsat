@@ -19,7 +19,9 @@ from satsat.extract.pdftext import PageLines, read_pages, read_toc
 from satsat.extract.structure import build_chunks
 from satsat.store.storage import Storage
 
-EXTRACT_VERSION = 2  # 2: 숫자뿐인 줄을 머리말로 지우지 않음 (표 숫자 행 보존)
+EXTRACT_VERSION = (
+    3  # 2: 숫자뿐인 줄을 머리말로 지우지 않음 (표 숫자 행 보존) · 3: 엑셀 표 요약 조각
+)
 MIN_TEXT_CHARS = 10  # 이보다 적으면 글자 레이어 없음으로 본다
 GARBLED_RATIO = 0.1
 
@@ -131,10 +133,14 @@ def extract_job(storage: Storage, conn: sqlcipher3.Connection, sha: str) -> Extr
         sheets = side.get("sheets") or []
 
     chunks = build_chunks(pages, toc, notes)
-    if sheets:  # 엑셀: 쪽 단위 청크에 더해 행 단위 청크 (머리글: 값)
+    if sheets:  # 엑셀: 쪽 단위 청크에 더해 표 요약 + 행 단위 청크 (머리글: 값)
+        from pathlib import PurePath
+
         from satsat.extract.sheets import sheet_chunks
 
-        chunks += sheet_chunks(sheets, start_seq=len(chunks))
+        rel = conn.execute("SELECT MIN(rel_path) FROM files WHERE sha256=?", (sha,)).fetchone()[0]
+        title = PurePath(rel.replace("\\", "/")).stem if rel else ""
+        chunks += sheet_chunks(sheets, start_seq=len(chunks), title=title)
     flags: set[str] = set()
     if toc:
         flags.add(FLAG_HEADINGS_FROM_TOC)

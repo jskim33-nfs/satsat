@@ -30,7 +30,7 @@ terms:
     en: [flammability limits, explosive limits, flammable range]
     abbr: []
     category: 폭발
-    related: [폭발하한계, 폭발상한계]
+    related: [폭발하한계, 폭발상한계, 폭발하한, 폭발상한]  # '하한계'와 '하한'은 토큰이 달라 둘 다
 
   - canonical: 폭발하한계
     synonyms: [연소하한계, 폭발하한, 연소하한]
