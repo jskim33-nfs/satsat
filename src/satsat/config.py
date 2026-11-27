@@ -53,6 +53,7 @@ class Settings:
     answer_model: str = DEFAULT_ANSWER_MODEL  # 답변 모델 "<제공자>:<모델>", "off"면 답변 끔
     # 매일 자동 갱신 시각 (작업 스케줄러 등록 스크립트와 같은 값, 관리 화면 표시용). D-29
     update_time: str = DEFAULT_UPDATE_TIME
+    watermark: bool = True  # 쪽 이미지에 열람자·시각 워터마크 (PRD 4.7 [P1])
 
     def __post_init__(self) -> None:
         data_dir = self.data_dir.resolve()
@@ -94,4 +95,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         embedder=env.get("SATSAT_EMBEDDER", "").strip(),
         answer_model=env.get("SATSAT_ANSWER_MODEL", "").strip() or DEFAULT_ANSWER_MODEL,
         update_time=env.get("SATSAT_UPDATE_TIME", "").strip() or DEFAULT_UPDATE_TIME,
+        watermark=_parse_bool("SATSAT_WATERMARK", env.get("SATSAT_WATERMARK", "true")),
     )

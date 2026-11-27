@@ -41,6 +41,7 @@ from satsat.index.neardup import list_splits, load_groups, rebuild_groups, split
 from satsat.models.base import ChatModel
 from satsat.search.provider import LocalSearchProvider, SearchRequest
 from satsat.security import auth
+from satsat.security.watermark import stamp
 from satsat.store.blobs import is_valid_blob_id
 from satsat.store.storage import Storage
 
@@ -516,14 +517,19 @@ def create_app(ctx: AppContext) -> FastAPI:
             raise HTTPException(404, "없는 이미지입니다.")
         with ctx.lock:
             # 등록된 페이지 이미지·썸네일만 (PDF·원본 등 다른 저장물은 이 경로로 못 연다)
-            ok = ctx.conn.execute(
-                "SELECT 1 FROM pages p JOIN files f ON f.sha256 = p.sha256 AND f.status='done' "
-                "WHERE p.image_id=? OR p.thumb_id=? LIMIT 1",
-                (image_id, image_id),
+            row = ctx.conn.execute(
+                "SELECT p.image_id=? FROM pages p JOIN files f ON f.sha256 = p.sha256 "
+                "AND f.status='done' WHERE p.image_id=? OR p.thumb_id=? LIMIT 1",
+                (image_id, image_id, image_id),
             ).fetchone()
-        if not ok:
+        if not row:
             raise HTTPException(404, "없는 이미지입니다.")
-        return Response(ctx.storage.blobs.get(image_id), media_type="image/webp")
+        data = ctx.storage.blobs.get(image_id)
+        if row[0] and ctx.settings.watermark:  # 큰 쪽 이미지에만 열람자·시각 (썸네일은 그대로)
+            mark = f"{session_of(request).username} · {time.strftime('%Y-%m-%d %H:%M')}"
+            data = stamp(data, mark)
+        # 워터마크에 시각이 들어가므로 브라우저가 오래 보관하지 않게
+        return Response(data, media_type="image/webp", headers={"Cache-Control": "no-store"})
 
     # ───────── 관리 ─────────
 

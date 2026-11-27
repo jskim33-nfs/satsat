@@ -282,6 +282,27 @@ def test_page_side_panel(client, ctx) -> None:
     assert client.get(f"/api/page/{sha}/2", params={"hits": "1;2"}).status_code == 422
 
 
+def test_page_image_watermark(client, ctx) -> None:
+    """쪽 이미지는 열람자·시각 워터마크를 찍어 보낸다 (썸네일은 그대로, 저장본은 안 바뀜)."""
+    import dataclasses
+    import io
+
+    from PIL import Image, ImageChops
+
+    _login(client)
+    image_id, thumb_id = ctx.conn.execute("SELECT image_id, thumb_id FROM pages LIMIT 1").fetchone()
+    stored = ctx.storage.blobs.get(image_id)
+    r = client.get(f"/img/{image_id}")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    marked, orig = Image.open(io.BytesIO(r.content)), Image.open(io.BytesIO(stored))
+    assert marked.format == "WEBP" and marked.size == orig.size
+    assert ImageChops.difference(marked.convert("RGB"), orig.convert("RGB")).getbbox()  # 찍혔다
+    assert ctx.storage.blobs.get(image_id) == stored  # 저장본은 그대로
+    assert client.get(f"/img/{thumb_id}").content == ctx.storage.blobs.get(thumb_id)
+    ctx.settings = dataclasses.replace(ctx.settings, watermark=False)
+    assert client.get(f"/img/{image_id}").content == stored
+
+
 def test_only_page_images_are_served(client, ctx) -> None:
     _login(client)
     pdf_id = ctx.conn.execute("SELECT pdf_id FROM renditions LIMIT 1").fetchone()[0]
