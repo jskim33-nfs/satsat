@@ -18,9 +18,16 @@ JACKET = (
 )
 
 COMMON = (
-    "documentary press photo from Seoul, South Korea in the 2020s, contemporary South Korean "
-    "people with natural Korean faces and modern Korean hairstyles, realistic skin, natural "
-    "colors, sharp focus, 35mm lens"
+    "documentary press photo from Seoul, South Korea in the 2020s, ordinary South Korean people "
+    "as seen in Korean news photos, natural Korean faces, neat short black hair for men, "
+    "shoulder-length or tied-back hair for women, realistic skin, natural colors, sharp focus, "
+    "35mm lens"
+)
+
+# 한국 공무원 평상 옷차림 (사무실·행사)
+OFFICE_WEAR = (
+    "typical Korean civil servant clothing: navy or charcoal suits, white or light blue shirts, "
+    "knit cardigans, beige slacks, ID badge lanyards around the neck"
 )
 
 SCENES = {
@@ -28,6 +35,12 @@ SCENES = {
         "smartphone snapshot of {n} young and middle-aged South Korean office workers in smart "
         "casual clothes standing side by side in a bright minimalist Seoul cafe with white walls, "
         "light wood and potted plants, upper bodies visible, smiling at the camera"
+    ),
+    "cafe_seated": (
+        "smartphone photo taken from across the table of {n} South Korean coworkers in "
+        "{office_wear}, seated in a row behind one long light-wood cafe table, waist-up view, "
+        "the table hides their legs, coffee cups and desserts on the table, laughing and talking, "
+        "bright minimalist Seoul cafe with white walls and plants"
     ),
     "cafe_table": (
         "overhead smartphone photo of a light wood cafe table with iced americanos, lattes, "
@@ -55,9 +68,11 @@ SCENES = {
         "a distance"
     ),
     "evac_shelter": (
-        "school gymnasium in Korea used as a disaster evacuation shelter, rows of small square "
-        "light-blue privacy tents on a wooden basketball floor, folded blankets, bottled water, "
-        "a few elderly residents sitting quietly, wide shot"
+        "school gymnasium in Korea used as a disaster evacuation shelter, rows of tall cube-shaped "
+        "indoor relief tents about two meters high, taller than the adults standing beside them, "
+        "each tent a closed square room with fabric walls and a zipped door, narrow aisles between "
+        "them, elderly Korean residents in padded jackets and a volunteer walking in the aisle, "
+        "relief boxes and bottled water by the wall, wide shot"
     ),
     "flood_underpass": (
         "flooded concrete road underpass in a South Korean city after torrential summer rain, "
@@ -81,4 +96,4 @@ SCENES = {
 
 
 def prompt(scene: str, **kw: object) -> str:
-    return f"{SCENES[scene].format(jacket=JACKET, **kw)}, {COMMON}"
+    return f"{SCENES[scene].format(jacket=JACKET, office_wear=OFFICE_WEAR, **kw)}, {COMMON}"

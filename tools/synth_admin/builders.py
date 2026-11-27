@@ -60,7 +60,9 @@ def doc_html(spec: dict, sections: list[tuple[str, list[str]]], img_dir: Path) -
     for heading, lines in sections:
         out.append(f'<p class="h">□ {html.escape(heading)}</p>')
         for ln in lines:
-            out.append(f"<p>{html.escape(ln)}</p>")
+            sub = ln.startswith((" ", "-", "※"))  # 세부 항목은 들여 쓴다
+            style = ' style="margin-left:18pt"' if sub else ""
+            out.append(f"<p{style}>{html.escape(ln.strip())}</p>")
         for t in tables:
             if t.get("after") == heading:
                 out.append(_table_html(t))
