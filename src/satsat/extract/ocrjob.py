@@ -33,6 +33,7 @@ from satsat.extract.ocr import (
 )
 from satsat.extract.pipeline import ensure_schema as extract_schema
 from satsat.extract.structure import TARGET_CHARS, _split_long
+from satsat.extract.textfix import latex_to_text
 from satsat.models.base import ModelError
 from satsat.store.storage import Storage
 
@@ -111,7 +112,8 @@ def clean_vlm_text(text: str) -> tuple[str, bool]:
         else:
             run = 0
         out.append(line)
-    return "\n".join(out), trimmed
+    # 수식 표기($\times$ 등)는 일반 글자로 — 원문의 ×·μ·°와 검색이 맞게 (textfix)
+    return latex_to_text("\n".join(out)), trimmed
 
 
 def agreement(a: str, b: str) -> float:
@@ -391,6 +393,24 @@ def page_ocr_info(conn: sqlcipher3.Connection, sha: str, page_no: int) -> dict |
         "agreement": row[2],
         "low_agreement": FLAG_LOW_AGREEMENT in flags,
     }
+
+
+def renormalize(conn: sqlcipher3.Connection) -> list[str]:
+    """이미 저장된 판독 글의 수식 표기를 일반 글자로 (다시 판독하지 않음). 바뀐 문서 ID 목록.
+    바뀐 문서는 OCR 청크도 다시 만든다 — 호출한 쪽이 토큰·임베딩을 갱신할 것."""
+    ensure_schema(conn)
+    changed: set[str] = set()
+    for sha, page_no, text in conn.execute("SELECT sha256, page_no, text FROM page_ocr").fetchall():
+        new = latex_to_text(text or "")
+        if new != (text or ""):
+            with conn:
+                conn.execute(
+                    "UPDATE page_ocr SET text=? WHERE sha256=? AND page_no=?", (new, sha, page_no)
+                )
+            changed.add(sha)
+    for sha in changed:
+        apply_ocr(conn, sha)
+    return sorted(changed)
 
 
 def low_agreement_pages(

@@ -22,6 +22,7 @@ import pypdfium2.raw as pdfium_c
 import sqlcipher3
 from PIL import Image
 
+from satsat.extract.textfix import latex_to_text
 from satsat.models.base import ChatModel, ModelError
 from satsat.store.storage import Storage
 
@@ -41,6 +42,8 @@ PROMPT = (
     "(무엇을 찍었는지, 그래프면 축·단위·추세, 화살표·표시가 가리키는 부분).\n"
     "- 쪽의 일반 본문 글자는 옮겨 적지 마세요. 그림 안의 짧은 표시(라벨·범례)는 써도 됩니다.\n"
     "- 보이지 않는 것을 추측하지 마세요.\n"
+    "- 수식 기호($…$, \\rightarrow 같은 LaTeX)나 마크다운 없이 일반 글자로 쓰세요"
+    " (예: →, °C, μm).\n"
     f"- 설명할 그림이 없으면 '{NONE_MARK}'만 쓰세요."
 )
 
@@ -159,7 +162,28 @@ def _render(storage: Storage, conn: sqlcipher3.Connection, sha: str, page_no: in
 
 def clean(text: str) -> str:
     t = text.strip().strip("`").strip()
-    return "" if not t or t.rstrip(".").strip() == NONE_MARK else t
+    if not t or t.rstrip(".").strip() == NONE_MARK:
+        return ""
+    return latex_to_text(t)  # $\rightarrow$ → →, \mu → μ (화면에 ₩rightarrow로 보이던 것)
+
+
+def renormalize(conn: sqlcipher3.Connection) -> list[str]:
+    """이미 저장된 설명에 clean()을 다시 적용 (모델은 다시 부르지 않음). 바뀐 문서 ID 목록.
+    바뀐 문서는 'figure' 청크도 다시 만든다 — 호출한 쪽이 토큰·임베딩을 갱신할 것."""
+    ensure_schema(conn)
+    changed: set[str] = set()
+    rows = conn.execute("SELECT sha256, page_no, text FROM page_figs WHERE text != ''").fetchall()
+    for sha, page_no, text in rows:
+        new = clean(text)
+        if new != text:
+            with conn:
+                conn.execute(
+                    "UPDATE page_figs SET text=? WHERE sha256=? AND page_no=?", (new, sha, page_no)
+                )
+            changed.add(sha)
+    for sha in changed:
+        apply_figs(conn, sha)
+    return sorted(changed)
 
 
 def describe_pages(

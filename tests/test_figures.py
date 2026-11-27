@@ -133,3 +133,21 @@ def test_group_members_and_external_model(env) -> None:
 def test_clean() -> None:
     assert clean(" 없음. ") == "" and clean("```\n없음\n```") == ""
     assert clean(f"  {DESC} ") == DESC
+    assert (
+        clean("구조도: '발화' $\\rightarrow$ '확대', $50 \\mu m$")
+        == "구조도: '발화' → '확대', 50 μm"
+    )
+
+
+def test_renormalize_stored_descriptions(env) -> None:
+    """이미 저장된 설명의 수식 표기를 모델 없이 고치고 청크도 다시 만든다."""
+    from satsat.extract.figures import renormalize
+
+    storage, conn = env
+    describe_pages(storage, conn, FakeVlm([DESC]), limit=1)
+    conn.execute("UPDATE page_figs SET text = text || ' $\\rightarrow$ $\\mu$'")
+    conn.commit()
+    changed = renormalize(conn)
+    assert len(changed) == 1
+    assert [t for _, _, t in _figs(conn)] == [f"{DESC} → μ"]
+    assert renormalize(conn) == []  # 두 번째는 바뀔 것 없음
