@@ -47,7 +47,7 @@ class SearchRequest:
     expand: bool = True  # 용어 사전 확장
     lexical: bool = True  # 키워드(BM25) 순위 사용
     vectors: bool = True  # 벡터 순위 사용 (벡터 색인이 있을 때)
-    variants: bool = True  # 표기 변형(메세지/메시지 등)도 찾기 — 평가 'no-variants'로 비교
+    variants: bool = True  # 표기 변형(리프레쉬/리프레시 등)도 찾기 — 평가 'no-variants'로 비교
     exclude_chunk_types: tuple[str, ...] = ()  # 이 종류의 청크는 순위에서 뺀다 (예: AI 그림 설명)
 
 

@@ -26,7 +26,7 @@ CONFIGS: dict[str, dict] = {
     "bm25+dict": {"expand": True, "vectors": False, "variants": False},
     "vector": {"lexical": False, "vectors": True, "variants": False},
     "default": {"expand": True, "vectors": True},  # 키워드 + 사전 + 벡터 (RRF)
-    # 표기 변형(메세지/메시지 등) 처리를 끈 것 — 표기 변형 효과 비교용 (D-27)
+    # 표기 변형(리프레쉬/리프레시 등) 처리를 끈 것 — 표기 변형 효과 비교용 (D-27)
     "no-variants": {"expand": True, "vectors": True, "variants": False},
     # 그림 설명(AI) 청크를 순위에서 뺀 것 — 그림 설명 효과 비교용 (같은 색인, 후보에서만 제외)
     "no-figures": {"expand": True, "vectors": True, "exclude_chunk_types": ("figure",)},

@@ -1,4 +1,4 @@
-"""표기 변형(외래어 표기 흔들림) 처리: 메세지/메시지, 쥬스/주스, 캐릭터/커릭터 ….
+"""표기 변형(외래어 표기 흔들림) 처리: 리프레쉬/리프레시, 쥬스/주스, 캐릭터/커릭터 ….
 
 - 규칙은 분야와 무관한 한국어 표기 규칙(자모 단위 짝)이다. 분야 용어는 넣지 않는다.
 - 질의의 3음절 이상 낱말에서 한 음절만 규칙대로 바꾼 표기가 **자료에 있는 낱말**이면 변형으로 본다.
@@ -20,7 +20,8 @@ MIN_RATIO = 0.05  # 다른 표기가 질의 표기 횟수의 이 비율 이상 �
 _HANGUL_RUN = re.compile(r"[가-힣]{2,}")
 # 낱말 끝에서 떼는 조사 (긴 것부터)
 _JOSA = (
-    "으로써", "으로서", "에서는", "에서도", "으로", "에서", "에게", "까지", "부터", "처럼",
+    "으로써", "으로서", "에서는", "에서도", "로써", "로서", "으로", "에서", "에게", "까지", "부터",
+    "처럼",
     "보다", "이나", "이라", "에는", "과는", "와는", "은", "는", "이", "가", "을", "를", "의",
     "에", "와", "과", "로", "도", "만",
 )  # fmt: skip
@@ -32,12 +33,12 @@ _BASE, _JUNG_N, _JONG_N = 0xAC00, 21, 28
 _ANY = None
 # (초성 조건, 중성 a, 중성 b): 초성이 조건에 맞으면 중성 a ↔ b
 _VOWEL_PAIRS: tuple[tuple[frozenset[int] | None, int, int], ...] = (
-    (_ANY, 1, 5),  # ㅐ ↔ ㅔ  (메세지/메새지, 레이더/래이더)
+    (_ANY, 1, 5),  # ㅐ ↔ ㅔ  (레이더/래이더)
     (_ANY, 3, 7),  # ㅒ ↔ ㅖ
     (_ANY, 10, 15),  # ㅙ ↔ ㅞ  (소프트왜어/소프트웨어)
     (frozenset({9, 10}), 16, 20),  # 쉬 ↔ 시  (리프레쉬/리프레시)
     (frozenset({9, 10}), 15, 5),  # 쉐 ↔ 세
-    (frozenset({9, 10}), 5, 20),  # 세 ↔ 시  (메세지/메시지)
+    # 세 ↔ 시는 넣지 않음: 세트/시트, 세가지/시가지처럼 다른 낱말이 많다 (메세지 등은 사전으로)
     (frozenset({9, 10, 12, 14}), 17, 13),  # 슈·쥬·츄 ↔ 수·주·추
     (frozenset({9, 10, 12, 14}), 12, 8),  # 쇼·죠·쵸 ↔ 소·조·초
     (frozenset({12, 14}), 6, 4),  # 져·쳐 ↔ 저·처
@@ -45,6 +46,8 @@ _VOWEL_PAIRS: tuple[tuple[frozenset[int] | None, int, int], ...] = (
     (frozenset({15}), 1, 4),  # 캐 ↔ 커  (캐릭터/커릭터)
 )
 _CONSONANT_PAIRS = ((9, 10),)  # ㅅ ↔ ㅆ  (서비스/써비스)
+# ㅐ/ㅔ 규칙에서 빼는 음절(받침 없을 때): 한자어에서 뜻이 갈린다 (강제/강재, 게시/개시, 새로/세로)
+_AE_E_EXCLUDED = frozenset("재제개게새세")
 
 
 def _split(ch: str) -> tuple[int, int, int] | None:
@@ -67,6 +70,8 @@ def syllable_alternatives(ch: str) -> list[str]:
     for cond, a, b in _VOWEL_PAIRS:
         if cond is not None and cho not in cond:
             continue
+        if (a, b) == (1, 5) and jong == 0 and ch in _AE_E_EXCLUDED:
+            continue
         if jung == a:
             out.append(_join(cho, b, jong))
         elif jung == b:
@@ -86,14 +91,26 @@ def spellings(word: str) -> Iterator[str]:
             yield word[:i] + alt + word[i + 1 :]
 
 
+def _stem(run: str) -> str | None:
+    for j in _JOSA:
+        if run.endswith(j) and len(run) - len(j) >= 2:
+            return run[: -len(j)]
+    return None
+
+
 def words_in(text: str) -> Iterator[str]:
-    """한글 덩어리와, 조사를 뗀 형태."""
+    """한글 덩어리와, 조사를 뗀 형태 (자료 낱말 목록용 — 두 형태 다 센다)."""
     for run in _HANGUL_RUN.findall(text):
         yield run
-        for j in _JOSA:
-            if run.endswith(j) and len(run) - len(j) >= 2:
-                yield run[: -len(j)]
-                break
+        stem = _stem(run)
+        if stem:
+            yield stem
+
+
+def base_words(text: str) -> Iterator[str]:
+    """변형을 찾을 낱말: 조사가 붙었으면 뗀 형태만 (음절 수도 이것으로 센다 — '시트의'는 2음절)."""
+    for run in _HANGUL_RUN.findall(text):
+        yield _stem(run) or run
 
 
 def corpus_words(conn: sqlcipher3.Connection) -> Counter[str]:
@@ -114,7 +131,7 @@ def query_variants(query: str, vocab: Counter[str]) -> list[tuple[str, str]]:
     (예: 흔한 표기 264회 ↔ 오타 2회)."""
     out: list[tuple[str, str]] = []
     seen: set[str] = set()
-    for w in dict.fromkeys(words_in(query)):
+    for w in dict.fromkeys(base_words(query)):
         if len(w) < MIN_SYLLABLES:
             continue
         n = vocab.get(w, 0)
@@ -130,8 +147,8 @@ def variant_pairs(vocab: Counter[str], min_count: int = 2) -> list[tuple[str, in
     """자료 안에서 규칙으로 짝이 되는 낱말 [(a, a 횟수, b, b 횟수)] — 사전 후보 (많이 나온 순)."""
     pairs: dict[tuple[str, str], tuple[str, int, str, int]] = {}
     for w, n in vocab.items():
-        if len(w) < MIN_SYLLABLES or n < min_count:
-            continue
+        if len(w) < MIN_SYLLABLES or n < min_count or _stem(w) or w.endswith(("로서", "로써")):
+            continue  # 조사가 붙은 형태는 뗀 형태로 이미 셈 (로서/로써는 표기가 아니라 문법)
         for v in spellings(w):
             m = vocab.get(v, 0)
             if m >= min_count:

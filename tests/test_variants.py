@@ -15,6 +15,7 @@ from satsat.pipeline import make_handler
 from satsat.search import LocalSearchProvider
 from satsat.search.provider import SearchRequest
 from satsat.search.variants import (
+    base_words,
     query_variants,
     spellings,
     syllable_alternatives,
@@ -31,26 +32,34 @@ def test_syllable_rules() -> None:
     assert "베" in syllable_alternatives("배") and "써" in syllable_alternatives("서")
     assert "주" in syllable_alternatives("쥬") and syllable_alternatives("a") == []
     assert "리프레시" in set(spellings("리프레쉬"))
+    # 세↔시는 규칙에 없음, 재/제·개/게·새/세는 ㅐ/ㅔ 규칙에서 뺌 (한자어 뜻 갈림)
+    assert "시" not in syllable_alternatives("세")
+    assert "제" not in syllable_alternatives("재") and "개" not in syllable_alternatives("게")
 
 
 def test_words_strip_particles() -> None:
     assert list(words_in("리프레시가 보인다")) == ["리프레시가", "리프레시", "보인다"]
+    assert list(base_words("리프레시가 보인다")) == ["리프레시", "보인다"]
 
 
 def test_query_variants_only_known_and_long_words() -> None:
-    vocab = Counter({"리프레시": 3, "메시지": 2, "새기": 5})
+    vocab = Counter({"리프레시": 3, "레이더": 2, "세트": 5, "베어링": 4})
     assert query_variants("리프레쉬 화면", vocab) == [("리프레쉬", "리프레시")]
-    assert query_variants("메세지를 보냄", vocab) == [("메세지", "메시지")]
-    assert query_variants("세기", vocab) == []  # 2음절은 하지 않음
+    assert query_variants("래이더를 켬", vocab) == [("래이더", "레이더")]
+    assert query_variants("시트의 상태", vocab) == []  # 조사를 떼면 2음절 → 하지 않음
     assert query_variants("커릭터", vocab) == []  # 자료에 없는 표기는 안 넣음
+    assert query_variants("배어링", vocab) == [("배어링", "베어링")]
     # 질의 표기가 흔하고 다른 표기가 드물면 오타로 보고 안 넣음
     assert query_variants("캐릭터", Counter({"캐릭터": 300, "커릭터": 2})) == []
     assert query_variants("캐릭터", Counter({"캐릭터": 80, "커릭터": 7})) == [("캐릭터", "커릭터")]
 
 
 def test_variant_pairs() -> None:
-    vocab = Counter({"메시지": 9, "메세지": 3, "커릭터": 1, "캐릭터": 4})
-    assert variant_pairs(vocab) == [("메시지", 9, "메세지", 3)]  # 1번만 나온 표기는 제외
+    vocab = Counter(
+        {"레이더": 9, "래이더": 3, "커릭터": 1, "캐릭터": 4, "레이더가": 5, "래이더가": 2}
+    )
+    # 1번만 나온 표기는 제외, 조사가 붙은 형태(레이더가)는 뗀 형태로 이미 셈
+    assert variant_pairs(vocab) == [("레이더", 9, "래이더", 3)]
     assert len(variant_pairs(vocab, min_count=1)) == 2
 
 

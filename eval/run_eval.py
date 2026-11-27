@@ -66,12 +66,12 @@ def respell(questions: list, vocab) -> list:
     (자료에서 더 드문 쪽)로 바꾼다. 바꿀 낱말이 없는 문항은 뺀다. 다르게 적은 질의를 흉내 낸 것."""
     from dataclasses import replace
 
-    from satsat.search.variants import MIN_SYLLABLES, spellings, words_in
+    from satsat.search.variants import MIN_SYLLABLES, base_words, spellings
 
     out = []
     for q in questions:
         best = None
-        for w in dict.fromkeys(words_in(q.question)):
+        for w in dict.fromkeys(base_words(q.question)):
             n = vocab.get(w, 0)
             if len(w) < MIN_SYLLABLES or n == 0:
                 continue

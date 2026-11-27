@@ -534,6 +534,7 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         embedder = make_embedder(settings.embedder)
         vectors = load_vectors(storage, conn, settings.embedder, embedder)
     provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=embedder)
+    _ = provider.vocab  # 표기 변형용 자료 낱말을 미리 (첫 검색이 기다리지 않게)
     chat = None
     if settings.answer_model.lower() != "off":
         from satsat.models import make_chat

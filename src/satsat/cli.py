@@ -472,7 +472,7 @@ def main(argv: list[str] | None = None) -> None:
     fg.add_argument("--limit", type=int, help="이번에 처리할 최대 쪽 수")
     dp = sub.add_parser("dups", help="유사 중복 묶음 보기 (다시 계산)")
     dp.add_argument("--split", nargs=2, metavar="SHA", help="두 문서를 '같은 문서 아님'으로")
-    vp = sub.add_parser("variants", help="표기 변형 사전 후보 (메세지/메시지 등)")
+    vp = sub.add_parser("variants", help="표기 변형 사전 후보 (리프레쉬/리프레시 등)")
     vp.add_argument("--min-count", type=int, default=2, help="두 표기 모두 이 횟수 이상 나온 짝만")
     vp.add_argument("--limit", type=int, default=100)
     sv = sub.add_parser("serve", help="웹 서비스")
