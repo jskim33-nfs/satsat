@@ -39,8 +39,9 @@ def test_underscored_file_names_split_into_words(tok: KoreanTokenizer) -> None:
     """밑줄로 이은 파일 이름은 한 덩어리로 분석돼 낱말이 안 나뉨 → 밑줄을 띄어쓰기로."""
     from satsat.index.lexical import title_text
 
-    assert "통계" not in tok.tokenize("합성사고_월별통계_자료")
-    assert "통계" in tok.tokenize(title_text("합성사고_월별통계_자료"))
+    name = "화재사고_월별통계_가상시"  # 합성 엑셀 이름. 앞뒤 낱말에 따라 덩어리가 된다
+    assert "통계" not in tok.tokenize(name)
+    assert "통계" in tok.tokenize(title_text(name))
 
 
 def test_particles_dropped_and_latin_lowercased(tok: KoreanTokenizer) -> None:
