@@ -71,8 +71,10 @@ SCENES = {
         "school gymnasium in Korea used as a disaster evacuation shelter, rows of tall cube-shaped "
         "indoor relief tents about two meters high, taller than the adults standing beside them, "
         "each tent a closed square room with fabric walls and a zipped door, narrow aisles between "
-        "them, elderly Korean residents in padded jackets and a volunteer walking in the aisle, "
-        "relief boxes and bottled water by the wall, wide shot"
+        "them, candid moment nobody looking at the camera: an elderly Korean couple in padded "
+        "jackets sitting on a mat at the open door of their tent talking quietly, a volunteer in a "
+        "vest handing out blankets further down the aisle, relief boxes and bottled water by the "
+        "wall, seen from the side at a distance"
     ),
     "flood_underpass": (
         "flooded concrete road underpass in a South Korean city after torrential summer rain, "

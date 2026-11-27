@@ -157,41 +157,139 @@ def write_xlsx(path: Path, sheets: list[dict]) -> None:
 # ───────── PowerPoint ─────────
 
 
-def write_pptx(path: Path, slides: list[dict], img_dir: Path) -> None:
-    """slides: [{"title", "bullets": [...], "image": scene_id | None, "table": {header, rows}}]"""
+def _rgb(hex_: str) -> int:
+    r, g, b = (int(hex_[i : i + 2], 16) for i in (0, 2, 4))
+    return r + g * 256 + b * 65536  # COM 색은 BGR 순서 정수
+
+
+NAVY, SKY, PALE, GRAY, ORANGE = "1F3864", "2E75B6", "DEEBF7", "595959", "C55A11"
+ROMAN = "ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ"
+
+
+def _box(sl, x, y, w, h, fill: str | None = None, line: str | None = None):  # noqa: ANN001, ANN202
+    s = sl.Shapes.AddShape(1, x, y, w, h)  # 1 = 사각형
+    if fill:
+        s.Fill.ForeColor.RGB = _rgb(fill)
+    else:
+        s.Fill.Visible = False
+    if line:
+        s.Line.ForeColor.RGB = _rgb(line)
+        s.Line.Weight = 1
+    else:
+        s.Line.Visible = False
+    return s
+
+
+def _text(sl, x, y, w, h, text: str, size: float, color: str = "000000", bold: bool = False,  # noqa: ANN001, ANN202
+          align: int = 1):  # fmt: skip
+    tb = sl.Shapes.AddTextbox(1, x, y, w, h)
+    tr = tb.TextFrame.TextRange
+    tr.Text = text
+    tr.Font.Name, tr.Font.Size, tr.Font.Bold = "맑은 고딕", size, bold
+    tr.Font.Color.RGB = _rgb(color)
+    tr.ParagraphFormat.Alignment = align
+    tb.TextFrame.WordWrap = True
+    return tb
+
+
+def write_pptx(path: Path, slides: list[dict], img_dir: Path, meta: dict | None = None) -> None:
+    """정부 회의자료풍 슬라이드. meta: {title, date, dept} → 표지·목차를 붙인다.
+
+    slides: [{"title", "key": 핵심 메시지, "bullets": [...('-'로 시작하면 세부)],
+              "stats": [(이름, 값)], "image": scene_id, "table": {header, rows}}]
+    """
     import win32com.client as win32
 
     path.parent.mkdir(parents=True, exist_ok=True)
     pp = win32.DispatchEx("PowerPoint.Application")
+    W, H = 960, 540  # noqa: N806
     try:
         pres = pp.Presentations.Add(WithWindow=False)
-        pres.PageSetup.SlideWidth, pres.PageSetup.SlideHeight = 960, 540
-        layout = pres.SlideMaster.CustomLayouts(2)  # 제목 + 내용
-        for i, s in enumerate(slides, 1):
-            sl = pres.Slides.AddSlide(i, layout)
-            sl.Shapes(1).TextFrame.TextRange.Text = s["title"]
-            body = sl.Shapes(2)
-            body.TextFrame.TextRange.Text = "\r".join(s.get("bullets", [])) or " "
-            body.TextFrame.TextRange.Font.Size = 18
-            if s.get("image") or s.get("table"):
-                body.Width = 430
-            if s.get("image"):
-                sl.Shapes.AddPicture(
-                    str(img_dir / f"{s['image']}.jpg"), False, True, 500, 120, 420, 290
-                )
+        pres.PageSetup.SlideWidth, pres.PageSetup.SlideHeight = W, H
+        n = 0
+        if meta:  # 표지
+            n += 1
+            sl = pres.Slides.Add(n, 12)  # 12 = 빈 슬라이드
+            _box(sl, 0, 0, W, H, fill=NAVY)
+            _box(sl, 60, 250, 840, 3, fill="FFFFFF")
+            _text(sl, 60, 150, 840, 90, meta["title"], 34, "FFFFFF", bold=True)
+            _text(sl, 60, 270, 840, 30, meta.get("sub", ""), 18, "DEEBF7")
+            _text(sl, 60, 420, 840, 60, f"{meta['date']}\n{meta['dept']}", 16, "FFFFFF")
+            n += 1  # 목차
+            sl = pres.Slides.Add(n, 12)
+            _box(sl, 0, 0, W, 64, fill=NAVY)
+            _text(sl, 30, 14, 600, 40, "목  차", 24, "FFFFFF", bold=True)
+            for i, s in enumerate(slides):
+                y = 100 + i * 48
+                _box(sl, 120, y, 44, 36, fill=SKY)
+                _text(sl, 120, y + 4, 44, 30, ROMAN[i], 16, "FFFFFF", bold=True, align=2)
+                _text(sl, 180, y + 4, 600, 30, s["title"], 18, "000000")
+                _box(sl, 180, y + 38, 600, 1, fill="BFBFBF")
+        for i, s in enumerate(slides):
+            n += 1
+            sl = pres.Slides.Add(n, 12)
+            _box(sl, 0, 0, W, 64, fill=NAVY)
+            _box(sl, 0, 64, W, 4, fill=SKY)
+            _text(sl, 24, 14, 60, 40, ROMAN[i] + ".", 24, "FFFFFF", bold=True)
+            _text(sl, 80, 14, 840, 40, s["title"], 24, "FFFFFF", bold=True)
+            y = 84
+            if s.get("key"):  # 핵심 메시지
+                _box(sl, 30, y, W - 60, 44, fill=PALE, line=SKY)
+                _text(sl, 44, y + 8, W - 90, 30, s["key"], 15, NAVY, bold=True)
+                y += 58
+            if s.get("stats"):  # 숫자 카드
+                k = len(s["stats"])
+                cw = (W - 60 - (k - 1) * 14) / k
+                for j, (label, val) in enumerate(s["stats"]):
+                    x = 30 + j * (cw + 14)
+                    _box(sl, x, y, cw, 70, fill="FFFFFF", line=SKY)
+                    _text(sl, x, y + 6, cw, 24, label, 12, GRAY, align=2)
+                    _text(sl, x, y + 28, cw, 36, str(val), 22, ORANGE, bold=True, align=2)
+                y += 84
+            side = bool(s.get("image") or s.get("table"))
+            bw = 450 if side else W - 60
+            lines = []
+            for b in s.get("bullets", []):
+                lines.append(("   " + b) if b.startswith("-") else "□ " + b)
+            if lines:
+                tb = _text(sl, 30, y, bw, H - y - 40, "\r".join(lines), 15, "000000")
+                tb.TextFrame.TextRange.ParagraphFormat.SpaceAfter = 6
+                for p in range(1, len(lines) + 1):
+                    if lines[p - 1].startswith("   "):
+                        tb.TextFrame.TextRange.Paragraphs(p).Font.Size = 13
+                        tb.TextFrame.TextRange.Paragraphs(p).Font.Color.RGB = _rgb(GRAY)
+            rx, rw = 500, 430
+            if s.get("image"):  # 남은 높이(바닥글·설명 자리 빼고)에 맞춘다
+                ph = min(rw * 832 / 1216, H - 28 - 26 - y)
+                pw = ph * 1216 / 832
+                pic = sl.Shapes.AddPicture(str(img_dir / f"{s['image']}.jpg"), False, True,
+                                           rx + (rw - pw) / 2, y, pw, ph)  # fmt: skip
+                pic.Line.ForeColor.RGB = _rgb("BFBFBF")
+                y_img = y + pic.Height + 8
+                if s.get("caption"):
+                    _text(sl, rx, y_img, rw, 20, s["caption"], 11, GRAY, align=2)
             if s.get("table"):
                 t = s["table"]
                 rows, cols = len(t["rows"]) + 1, len(t["header"])
-                tb = sl.Shapes.AddTable(rows, cols, 500, 120, 420, 30 * rows).Table
+                ty = y + (rw * 832 / 1216 + 40 if s.get("image") else 0)
+                tb = sl.Shapes.AddTable(rows, cols, rx, ty, rw, 26 * rows).Table
                 for c, v in enumerate(t["header"], 1):
-                    tb.Cell(1, c).Shape.TextFrame.TextRange.Text = str(v)
+                    cell = tb.Cell(1, c).Shape
+                    cell.Fill.ForeColor.RGB = _rgb(NAVY)
+                    cell.TextFrame.TextRange.Text = str(v)
+                    cell.TextFrame.TextRange.Font.Size = 12
+                    cell.TextFrame.TextRange.Font.Bold = True
                 for r, row in enumerate(t["rows"], 2):
                     for c, v in enumerate(row, 1):
-                        tb.Cell(r, c).Shape.TextFrame.TextRange.Text = str(v)
-                        tb.Cell(r, c).Shape.TextFrame.TextRange.Font.Size = 12
-            foot = sl.Shapes.AddTextbox(1, 20, 510, 600, 20)
-            foot.TextFrame.TextRange.Text = "[합성 문서] 가상 기관 — 실제와 무관"
-            foot.TextFrame.TextRange.Font.Size = 9
+                        cell = tb.Cell(r, c).Shape
+                        cell.Fill.ForeColor.RGB = _rgb("FFFFFF" if r % 2 else "F2F2F2")
+                        cell.TextFrame.TextRange.Text = f"{v:,}" if isinstance(v, int) else str(v)
+                        cell.TextFrame.TextRange.Font.Size = 12
+                        cell.TextFrame.TextRange.Font.Color.RGB = _rgb("000000")
+            _box(sl, 0, H - 28, W, 1, fill="BFBFBF")
+            dept = meta["dept"] if meta else ""
+            _text(sl, 20, H - 26, 600, 20, f"[합성 문서] 가상 기관 — 실제와 무관   {dept}", 9, GRAY)
+            _text(sl, W - 80, H - 26, 60, 20, str(n), 10, GRAY, align=3)
         pres.SaveAs(str(path), 24 if path.suffix.lower() == ".pptx" else 1)
         pres.Close()
         del pres

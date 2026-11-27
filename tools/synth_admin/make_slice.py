@@ -96,7 +96,7 @@ def main() -> None:
         if d["fmt"] == "xlsx":
             write_xlsx(out, d["sheets"])
         elif d["fmt"] == "pptx":
-            write_pptx(out, d["slides"], photos)
+            write_pptx(out, d["slides"], photos, d.get("meta"))
         elif d["fmt"] == "jpg":
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(photos / f"{d['scene_id']}.jpg", out)
