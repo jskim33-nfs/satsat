@@ -86,6 +86,34 @@ def test_quote_must_appear_in_cited_evidence() -> None:
     ]  # fmt: skip
 
 
+def test_near_quote_is_fixed_to_source_text() -> None:
+    """모델이 옮기며 띄어쓰기·한두 글자를 바꾼 인용은 근거 원문 그대로로 바로잡는다."""
+    raw = _reply(
+        True,
+        ("ISMS 인증을 위하여 접근제어 정책을 수립하고 점검한다", [1], "quote"),  # 거의 같음
+        ("접근 제어 정책을 수립하고", [1], "quote"),  # 문장 일부 (글자 그대로)
+        ("접근 제어 정책은 매일 바꾼다.", [1], "quote"),  # 다른 내용 → 요약으로
+    )
+    _, sents, _, _ = verify(raw, EV)
+    assert [(s.kind, s.fixed, s.downgraded) for s in sents] == [
+        ("quote", True, False), ("quote", False, False), ("summary", False, True),
+    ]  # fmt: skip
+    assert sents[0].text == "ISMS 인증을 위해 접근 제어 정책을 수립하고 점검한다"
+    assert sents[0].text in EV[0].text  # 화면의 '원문 인용'은 근거에 글자 그대로 있다
+
+
+def test_match_quote_partial_span_and_threshold() -> None:
+    from satsat.answer.core import match_quote
+
+    text = "시료는 밀봉 용기에 담아 번호표를 붙인다. 분석 전까지 직사광선을 피해 보관한다."
+    assert match_quote("분석전까지 직사 광선을 피해 보관한다", [text]) == (
+        "분석 전까지 직사광선을 피해 보관한다"
+    )
+    assert match_quote("밀봉 용기에 담아", [text]) == "밀봉 용기에 담아"  # 문장 안의 일부만
+    assert match_quote("전혀 관계없는 문장입니다", [text]) is None
+    assert match_quote("짧", [text]) is None
+
+
 def test_not_found_cases() -> None:
     assert verify(_reply(False), EV)[0] is False
     # 답할 수 있다고 했어도 검증 후 남은 문장이 없으면 확인되지 않음

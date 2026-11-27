@@ -171,6 +171,7 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
 - [x] 보안 점검 항목 전부 (`SECURITY.md` 7절) — 2026-11-27 `tests/test_security.py` 4개 + 실제 환경 점검 `cli security-scan`
 - [ ] HTTPS·도메인·리버스 프록시 설정, 계정 발급
 - [ ] 워터마크·민감 이미지 흐림·피드백 버튼 [P1]
+  - [ ] 결과 피드백 버튼(관련 있음/없음) — 나중에 (2026-11-27 사용자). 누른 기록을 평가셋 보충에 쓰는 방향 (EVALUATION 정답 보충 원칙과 연결)
 
 **Week 2 완료 조건:** PRD 완료 기준 1~12 전부 통과
 

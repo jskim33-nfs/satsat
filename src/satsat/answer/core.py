@@ -3,7 +3,8 @@
 흐름: 검색 결과(쪽) → 근거 묶음 [1]…[n] → LLM 구조화 출력 → 코드가 근거 검증 → 답변
 - 모델은 근거 안에서만 답하고, 문장마다 근거 번호를 단다. 모델 출력은 믿지 않고 코드가 확인한다:
   · 근거 번호가 없거나 넘긴 적 없는 번호뿐인 문장은 버린다.
-  · "원문 인용(quote)"이라고 한 문장이 인용한 근거에 실제로 없으면 "AI 요약(summary)"으로 낮춘다.
+  · "원문 인용(quote)"이라고 한 문장이 인용한 근거에 글자 그대로 없으면: 근거 문장과 거의 같으면
+    (글자 90% 이상이 순서대로 일치) 근거 원문 그대로로 바로잡고, 아니면 "AI 요약"으로 낮춘다.
   · 남은 문장이 없거나 모델이 답할 수 없다고 하면 "자료에서 확인되지 않음".
 - 분야와 무관한 규칙만 여기 둔다. 분야별 보강은 도메인 팩의 prompts/answer.md.
 - 로그·예외 메시지에 질문·근거·모델 출력을 넣지 않는다.
@@ -17,6 +18,7 @@ import time
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
 import sqlcipher3
 
@@ -76,6 +78,7 @@ class Sentence:
     evidence: tuple[int, ...]
     kind: str  # quote(원문 인용) | summary(AI 요약)
     downgraded: bool = False  # quote라고 했지만 근거에 없어 summary로 낮춤
+    fixed: bool = False  # quote가 근거와 거의 같아 근거 원문 그대로로 바로잡음
 
 
 @dataclass
@@ -161,6 +164,42 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text)).lower()
 
 
+QUOTE_MATCH = 0.9  # 인용 글자의 이 비율 이상이 근거 문장과 순서대로 맞으면 근거 원문으로 고친다
+_SENT_SPLIT = re.compile(r"(?<=[.?!])\s+|(?<=다\.)|\n+")
+
+
+def _source_sentences(text: str) -> list[str]:
+    """근거 글 → 문장들 (공백은 한 칸으로)."""
+    out = []
+    for part in _SENT_SPLIT.split(text):
+        s = re.sub(r"\s+", " ", part or "").strip()
+        if len(s) >= 4:
+            out.append(s)
+    return out
+
+
+def match_quote(quote: str, texts: Sequence[str]) -> str | None:
+    """모델이 '원문 인용'이라 한 문장에 가장 가까운 근거 원문 구간. QUOTE_MATCH 미만이면 None.
+
+    띄어쓰기·문장부호·한두 글자 차이(모델이 옮기며 바꾼 것)는 근거 원문으로 바로잡는다 —
+    화면의 '원문 인용'이 언제나 근거에 글자 그대로 있는 글이 되게."""
+    q = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", quote)).strip().lower()
+    if len(q) < 4:
+        return None
+    best: tuple[float, str] = (0.0, "")
+    for text in texts:
+        for s in _source_sentences(text):
+            sn = unicodedata.normalize("NFKC", s).lower()
+            blocks = [b for b in SequenceMatcher(None, q, sn, autojunk=False).get_matching_blocks()
+                      if b.size >= 2]  # fmt: skip
+            covered = sum(b.size for b in blocks) / len(q)
+            if covered > best[0] and blocks:
+                src = s if len(s) == len(sn) else sn  # 정규화로 길이가 바뀐 드문 경우는 정규화 글
+                span = src[blocks[0].b : blocks[-1].b + blocks[-1].size].strip()
+                best = (covered, span)
+    return best[1] if best[0] >= QUOTE_MATCH and best[1] else None
+
+
 def verify(raw: str, evidence: Sequence[Evidence]) -> tuple[bool, list[Sentence], int, str]:
     """모델 출력(JSON) → (답 있음, 검증된 문장, 버린 문장 수, 오류 코드)."""
     try:
@@ -170,6 +209,7 @@ def verify(raw: str, evidence: Sequence[Evidence]) -> tuple[bool, list[Sentence]
     if not isinstance(data, dict) or not isinstance(data.get("sentences", []), list):
         return False, [], 0, "bad_shape"
     by_n = {e.n: _norm(e.text) for e in evidence}
+    raw_by_n = {e.n: e.text for e in evidence}
     sentences: list[Sentence] = []
     dropped = 0
     for item in data.get("sentences") or []:
@@ -183,12 +223,16 @@ def verify(raw: str, evidence: Sequence[Evidence]) -> tuple[bool, list[Sentence]
             dropped += 1
             continue
         kind = "quote" if item.get("kind") == "quote" else "summary"
-        downgraded = False
+        downgraded = fixed = False
         if kind == "quote":
             q = _norm(text.strip(_QUOTE_CHARS))
             if not q or not any(q in by_n[n] for n in ids):
-                kind, downgraded = "summary", True
-        sentences.append(Sentence(text, ids, kind, downgraded))
+                source = match_quote(text.strip(_QUOTE_CHARS), [raw_by_n[n] for n in ids])
+                if source:  # 거의 같으면 근거 원문 그대로로 바로잡는다
+                    text, fixed = source, True
+                else:
+                    kind, downgraded = "summary", True
+        sentences.append(Sentence(text, ids, kind, downgraded, fixed))
         if len(sentences) >= MAX_SENTENCES:
             break
     found = bool(data.get("answerable")) and bool(sentences)

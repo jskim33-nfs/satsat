@@ -10,6 +10,7 @@
 - 검색 상한: 모델에 넘긴 근거 묶음에 정답 문서가 있었던 비율 (답변 모델 탓이 아닌 놓침 구분)
 - 버린 문장 비율: 근거 검증에서 버린 문장 / 모델이 쓴 문장
 - 낮춘 인용: 원문 인용이라 했지만 근거에 없어 AI 요약으로 바꾼 문장
+- 바로잡은 인용: 원문 인용이 근거와 거의 같아(글자 90% 이상) 근거 원문 그대로로 고친 문장
 --show 를 주면 답변 문장을 화면에만 보여 준다 (파일에 저장하지 않음).
 """
 
@@ -103,6 +104,7 @@ def main(argv: list[str] | None = None) -> None:
             "dropped": res.dropped,
             "written": written,
             "downgraded": sum(s.downgraded for s in res.sentences),
+            "fixed": sum(s.fixed for s in res.sentences),
             "quotes": sum(s.kind == "quote" for s in res.sentences),
             "seconds": round(res.seconds, 1),
         }
@@ -132,6 +134,7 @@ def main(argv: list[str] | None = None) -> None:
         "retrieval_ceiling": sum(r["evidence_has_answer"] for r in ans) / len(ans) if ans else None,
         "dropped_ratio": sum(r["dropped"] for r in rows) / written if written else 0.0,
         "downgraded_quotes": sum(r["downgraded"] for r in rows),
+        "fixed_quotes": sum(r.get("fixed", 0) for r in rows),
         "quotes": sum(r["quotes"] for r in rows),
         "errors": sum(bool(r["error"]) for r in rows),
         "seconds_median": secs[len(secs) // 2] if secs else 0.0,
@@ -147,6 +150,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"  버린 문장 {sum(r['dropped'] for r in rows)}/{written} · "
           f"낮춘 인용 {summary['downgraded_quotes']}/"
           f"{summary['quotes'] + summary['downgraded_quotes']}"
+          f" · 바로잡은 인용 {summary['fixed_quotes']}"
           f" · 오류 {summary['errors']} · 중앙값 {summary['seconds_median']}초")  # fmt: skip
     hall = [r["id"] for r in na if r["found"]]
     if hall:
