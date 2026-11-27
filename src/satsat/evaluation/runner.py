@@ -34,6 +34,8 @@ CONFIGS: dict[str, dict] = {
     "no-image-intent": {"expand": True, "vectors": True, "image_intent": False},
     # 날짜가 든 질의에 문서 날짜 순위를 더하지 않은 것 — 날짜 해석 효과 비교용
     "no-date-intent": {"expand": True, "vectors": True, "date_intent": False},
+    # 다른 연도 문서 점수 깎기를 끈 것 — 비교용
+    "no-date-demote": {"expand": True, "vectors": True, "date_demote": False},
     # 폴더 이름 순위를 뺀 것 — 폴더 단서 효과 비교용
     "no-folders": {"expand": True, "vectors": True, "folders": False},
 }

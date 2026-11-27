@@ -60,6 +60,8 @@ IMAGE_INTENT_WEIGHT = 1.0
 # 날짜('2024년 3월', '작년')가 든 질의: 후보 가운데 문서 날짜가 맞는 것(연·월 일치 먼저)만 모은
 # 순위를 RRF에 더한다. 질의의 연도 숫자가 파일 이름에 연도가 든 다른 문서와 맞아 정답이 밀리던 문제.
 DATE_INTENT_WEIGHT = 1.0
+# 질의 연도와 문서 날짜의 연도가 확실히 다르면 결합 점수에 곱한다 (1.0 = 끔, 평가로 정함)
+DATE_MISMATCH_FACTOR = 0.8
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,7 @@ class SearchRequest:
     image_intent: bool = True
     # 날짜가 든 질의면 문서 날짜가 맞는 순위를 더함 — 평가 'no-date-intent'로 비교
     date_intent: bool = True
+    date_demote: bool = True  # 다른 연도 문서 점수 깎기 — 평가 'no-date-demote'로 비교
     folders: bool = True  # 폴더 이름 순위 사용 — 평가 'no-folders'로 비교
 
 
@@ -291,7 +294,20 @@ class LocalSearchProvider:
                 rankings.append(dated)
                 weights.append(DATE_INTENT_WEIGHT)
 
-        fused = rrf(rankings, weights=weights)[: req.k]
+        fused = rrf(rankings, weights=weights)
+        if want is not None and req.date_demote and DATE_MISMATCH_FACTOR < 1.0:
+            # 날짜가 확실히 다른 연도인 문서는 점수를 깎는다 (날짜를 모르는 문서는 그대로)
+            periods = self.doc_periods
+            fused = sorted(
+                (
+                    (key, score * DATE_MISMATCH_FACTOR)
+                    if (p := periods.get(key[0])) is not None and p.year != want.year
+                    else (key, score)
+                    for key, score in fused
+                ),
+                key=lambda x: -x[1],
+            )
+        fused = fused[: req.k]
         return [
             self._hit(sha, page_no, rank, score, page_chunks.get((sha, page_no), []), q)
             for rank, ((sha, page_no), score) in enumerate(fused, 1)

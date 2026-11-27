@@ -19,6 +19,7 @@ from satsat.search import (
     SearchRequest,
     rrf,
 )
+from satsat.search.dates import Period
 from satsat.search.provider import wants_all, wants_image
 from satsat.security.keys import InMemoryKeyProvider
 from satsat.store.storage import Storage
@@ -178,6 +179,26 @@ def test_image_intent_lifts_image_files_only_for_photo_queries(provider) -> None
         ]
     finally:
         provider.image_docs = set()
+
+
+def test_date_demotes_other_year_docs_only(provider) -> None:
+    """질의 연도와 확실히 다른 연도의 문서는 내려가고, 날짜를 모르는 문서는 그대로."""
+    base = provider.search(SearchRequest("접근 기록 정책", k=10))
+    first = base[0].doc_id
+    others = [h.doc_id for h in base if h.doc_id != first]
+    assert others
+    provider._periods = {first: Period(2023), others[0]: Period(2024)}
+    try:
+        on = provider.search(SearchRequest("2024년 접근 기록 정책", k=10))
+        off = provider.search(
+            SearchRequest("2024년 접근 기록 정책", k=10, date_intent=False, date_demote=False)
+        )
+        rank = {h.doc_id: h.rank for h in reversed(on)}
+        rank_off = {h.doc_id: h.rank for h in reversed(off)}
+        assert rank[first] > rank_off[first]  # 2023년 문서는 내려감
+        assert rank[others[0]] <= rank_off[others[0]]  # 2024년 문서는 같거나 올라감
+    finally:
+        provider._periods = None
 
 
 def test_wants_all_words() -> None:
