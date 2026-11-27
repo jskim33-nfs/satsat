@@ -13,9 +13,12 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-ALPHA = 46  # 0~255 (옅게)
+ALPHA = 40  # 0~255 (옅게)
 ANGLE = 28
-FONT_RATIO = 0.022  # 이미지 긴 변 대비 글자 크기
+# 작게·드물게 (2026-11-27 사용자: 크면 보기 안 좋음 — '넣을 수 있다' 정도로만)
+FONT_RATIO = 0.009  # 이미지 긴 변 대비 글자 크기
+GAP_X = 34  # 글자 크기의 몇 배만큼 가로로 띄우나
+GAP_Y = 28  # 세로 간격 (글자 크기 배수)
 _FONTS = ("arial.ttf", "segoeui.ttf", "malgun.ttf", "DejaVuSans.ttf")
 
 
@@ -35,10 +38,10 @@ def stamp(image: bytes, text: str, *, fmt: str = "WEBP") -> bytes:
     """이미지에 text를 비스듬히 반복해 찍은 새 이미지 (같은 크기·형식)."""
     base = Image.open(io.BytesIO(image)).convert("RGBA")
     w, h = base.size
-    size = max(12, int(max(w, h) * FONT_RATIO))
+    size = max(9, int(max(w, h) * FONT_RATIO))
     font = _font(size)
-    tile_w = int(draw_len(text, font) + size * 4)
-    tile_h = size * 5
+    tile_w = int(draw_len(text, font) + size * GAP_X)
+    tile_h = size * GAP_Y
     diag = int((w**2 + h**2) ** 0.5) + tile_w
     layer = Image.new("RGBA", (diag, diag), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
