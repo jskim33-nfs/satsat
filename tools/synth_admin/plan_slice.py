@@ -280,6 +280,38 @@ def questions(root: str) -> list[dict]:
             [p["fire-report-최종보"], p["fire-damage-xlsx"]],
         ),
         ("a012", "산불 끝나고 불탄 산이랑 집 찍은 현장 사진", [p["photo-fire-after"]]),
+        # ── 숫자·판(版)·사람·형식·사진 (a013~a028) ──
+        ("a013", "산불 3보 기준 진화율 몇 퍼센트였지?", [p["fire-report-3보"], p["fire-hq-pptx"]]),
+        ("a014", "산불 처음 난 게 몇 시였고 어디서였어? 1보 보고", [p["fire-report-1보"]]),
+        ("a015", "누리도 산불 복구 총사업비 얼마로 잡았었지", [p["fire-recovery"]]),
+        ("a016", "산불 복구계획에서 산림 복원 사업비", [p["fire-recovery"]]),
+        ("a017", "산불로 주택 전소된 게 시군별로 몇 채였는지 엑셀", [p["fire-damage-xlsx"]]),
+        ("a018", "산불 진화 인력 기관별로 몇 명 투입됐는지 표", [p["fire-damage-xlsx"]]),
+        ("a019", "가온군 쪽 대피소 어디어디였지?", [p["fire-damage-xlsx"]]),
+        ("a020", "산불 재난문자 몇 건 보냈는지 발송 내역", [p["fire-sms-xlsx"]]),
+        (
+            "a021",
+            "새벽초등학교 체육관 대피소 사진",
+            [p["photo-fire-shelter"], p["fire-hq-pptx"]],
+        ),
+        (
+            "a022",
+            "헬기가 물 뿌리는 산불 사진 있던 문서",
+            [p["photo-fire-wildfire"], p["fire-report-최종보"], p["fire-hq-pptx"]],
+        ),
+        (
+            "a023",
+            "카톡으로 받은 산불 보고서 사진",
+            [p["fire-phone"]],
+        ),
+        ("a024", "차담회 준비 담당자 누구였지?", [p["cafe-plan"], p["cafe-result"]]),
+        ("a025", "차담회 때 나온 의견 중에 인수인계 양식 얘기", [p["cafe-result"]]),
+        ("a026", "차담회 참석자 명단 팀별로", [p["cafe-result"]]),
+        ("a027", "차담회 시간표 프로그램 순서", [p["cafe-plan"]]),
+        ("a028", "중대본 회의자료에서 향후 조치로 뭐 하기로 했지?", [p["fire-hq-pptx"]]),
+        # ── 자료에 없는 질문 (a029~a030) ──
+        ("a029", "누리도 산불 원인 감식 결과 보고서", []),
+        ("a030", "2024년 하반기 체육대회 결과 보고", []),
     ]
-    return [{"id": i, "question": t, "type": "unspecified",
+    return [{"id": i, "question": t, "type": "unspecified" if docs else "no_answer",
              "answers": [{"doc": d, "pages": []} for d in docs]} for i, t, docs in q]  # fmt: skip

@@ -8,6 +8,14 @@
 
 from __future__ import annotations
 
+# 재난 근무복: 사용자가 보여 준 보도사진의 옷 (2026-11-27). 형광 연두·반사띠 조끼가 아니다.
+JACKET = (
+    "identical long-sleeved waist-length blouson-style work jackets in a muted, slightly dull mustard yellow "
+    "(like faded khaki-yellow cotton), stand-up collar, front zipper, two chest flap pockets, "
+    "worn over white shirts and ties, everyone wearing the same jacket, not bright yellow, "
+    "not neon, no reflective stripes, no vests, no long coats, no patches"
+)
+
 COMMON = (
     "realistic photograph taken in South Korea, natural colors, Korean people, "
     "no military uniforms, no national flags, no shoulder patches, no readable text"
@@ -20,9 +28,13 @@ SCENES = {
         "warm afternoon light through large windows, smiling, some making V signs"
     ),
     "meeting_room": (
-        "Korean public officials in dark suits and some in yellow-green safety jackets seated around "
-        "a large conference table with microphones, nameplates, documents and laptops, wall of "
-        "monitors showing a regional map and weather radar, bright office lighting, serious mood"
+        "Korean public officials wearing {jacket}, seated around a large conference table with "
+        "microphones, nameplates, documents and laptops, wall of monitors showing a regional map "
+        "and weather radar, bright office lighting, serious mood"
+    ),
+    "officials_walking": (
+        "group of middle-aged Korean government officials wearing {jacket}, walking together down "
+        "a government building corridor holding documents, press photo"
     ),
     "wildfire": (
         "large forest wildfire on a pine-covered mountain ridge, thick smoke, a firefighting "
@@ -30,7 +42,7 @@ SCENES = {
     ),
     "wildfire_after": (
         "burned pine forest hillside after a wildfire, blackened trunks, ash, a few rural houses "
-        "with burned roofs, overcast morning, officials in safety jackets inspecting damage"
+        "with burned roofs, overcast morning, a few officials wearing {jacket} inspecting damage"
     ),
     "evac_shelter": (
         "school gymnasium used as a disaster evacuation shelter, rows of small blue privacy tents, "
@@ -57,4 +69,4 @@ SCENES = {
 
 
 def prompt(scene: str, **kw: object) -> str:
-    return f"{SCENES[scene].format(**kw)}, {COMMON}"
+    return f"{SCENES[scene].format(jacket=JACKET, **kw)}, {COMMON}"
