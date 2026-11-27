@@ -393,6 +393,20 @@ def page_ocr_info(conn: sqlcipher3.Connection, sha: str, page_no: int) -> dict |
     }
 
 
+def low_agreement_pages(
+    conn: sqlcipher3.Connection, limit: int = 200
+) -> list[tuple[str, int, float]]:
+    """교차 확인 일치도가 낮은 쪽 [(문서 ID, 쪽, 일치도)] — 관리 화면 점검 목록 (낮은 순)."""
+    ensure_schema(conn)
+    return conn.execute(
+        "SELECT o.sha256, o.page_no, o.agreement FROM page_ocr o JOIN page_texts p "
+        "ON p.sha256=o.sha256 AND p.page_no=o.page_no "
+        f"WHERE p.needs_ocr=1 AND o.flags LIKE ? AND o.sha256 IN ({_LIVE_SHAS}) "
+        "ORDER BY o.agreement, o.sha256, o.page_no LIMIT ?",
+        (f"%{FLAG_LOW_AGREEMENT}%", limit),
+    ).fetchall()
+
+
 def ocr_summary(conn: sqlcipher3.Connection) -> dict[str, int]:
     ensure_schema(conn)
     live = f"p.sha256 IN ({_LIVE_SHAS})"

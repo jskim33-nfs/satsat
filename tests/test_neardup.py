@@ -171,6 +171,45 @@ def test_ai_figure_chunks_do_not_split_groups(ctx) -> None:
     assert load_groups(conn) == before
 
 
+def test_admin_groups_split_and_undo(ctx) -> None:
+    """관리 화면: 묶음 목록, 문서 하나 빼기, 되돌리기 (관리자만). 점검 목록도 관리자만."""
+    update_signatures(ctx.conn)
+    rebuild_groups(ctx.conn, CODE)
+    ctx.group_of = load_groups(ctx.conn)
+    ctx.doc_code = CODE
+    auth.add_user(ctx.conn, "boss", "합성-관리자-비밀번호-5678", admin=True)
+    client = TestClient(create_app(ctx), base_url="https://testserver", follow_redirects=False)
+    client.post("/api/login", json={"username": "reviewer", "password": "합성-비밀번호-1234"},
+                headers=H)  # fmt: skip
+    assert client.get("/api/admin/groups").status_code == 403
+    assert client.get("/api/admin/problems").status_code == 403
+    client.post("/api/logout", headers=H)
+    client.post("/api/login", json={"username": "boss", "password": "합성-관리자-비밀번호-5678"},
+                headers=H)  # fmt: skip
+    d = client.get("/api/admin/groups").json()
+    assert len(d["groups"]) == 1 and len(d["groups"][0]) == 2 and d["split_docs"] == []
+    one = d["groups"][0][0]["doc_id"]
+    assert all(m["fmt"] == "PDF" and m["pages"] for m in d["groups"][0])
+
+    r = client.post("/api/admin/groups/split", json={"doc_id": one}, headers=H).json()
+    assert r["pairs"] == 1 and r["groups"] == 0 and ctx.group_of == {}
+    d = client.get("/api/admin/groups").json()
+    assert d["groups"] == [] and len(d["split_docs"]) == 2  # 뺀 쌍의 두 문서
+    assert one in {s["doc_id"] for s in d["split_docs"]}
+    r = client.post("/api/admin/groups/unsplit", json={"doc_id": one}, headers=H).json()
+    assert r["groups"] == 1 and len(ctx.group_of) == 2
+    bad = client.post("/api/admin/groups/split", json={"doc_id": "0" * 64}, headers=H)
+    assert bad.status_code == 404
+    assert (
+        client.post("/api/admin/groups/split", json={"doc_id": "x"}, headers=H).status_code == 422
+    )
+    p = client.get("/api/admin/problems").json()
+    assert p["failures_total"] == 0 and p["ocr_low"] == [] and isinstance(p["quality"], list)
+    assert client.get("/api/admin/sources").json() == {"sources": []}
+    targets = [r[0] for r in ctx.conn.execute("SELECT target FROM audit_log WHERE action='admin'")]
+    assert f"split:{one}" in targets and f"unsplit:{one}" in targets
+
+
 def test_search_api_folds_group_and_metrics_use_groups(ctx) -> None:
     update_signatures(ctx.conn)
     rebuild_groups(ctx.conn, CODE)

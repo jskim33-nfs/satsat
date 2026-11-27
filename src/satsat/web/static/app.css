@@ -257,4 +257,16 @@ body.view-page .view-bar { position: static; }
 @media (max-width: 700px) {
   .admin-head { flex-direction: column; }
   .stages { grid-template-columns: repeat(2, 1fr); }
-}
+}.admin-list { border-top: 1px solid var(--line-soft); padding: 8px 0; }
+.admin-list > summary { cursor: pointer; font-size: 14px; padding: 4px 0; }
+.admin-list .admin-table { margin-top: 6px; }
+.admin .path { font-family: Consolas, "D2Coding", monospace; font-size: 12px; overflow-wrap: anywhere; }
+.admin h3 { font-size: 13px; margin: 14px 0 4px; color: var(--muted); }
+.admin-filter { width: 100%; max-width: 360px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); margin: 6px 0 10px; }
+.group-list { display: grid; gap: 4px; }
+.group { border: 1px solid var(--line-soft); border-radius: var(--r-sm); padding: 6px 10px; background: #fff; }
+.group > summary { cursor: pointer; font-size: 13px; }
+.group .admin-table { margin-top: 6px; }
+.admin .link { background: none; border: 0; padding: 0; color: var(--action); text-decoration: underline; cursor: pointer; font-size: 13px; }
+.admin .link:disabled { color: var(--muted); cursor: default; }
+.admin ul.plain { margin: 0; padding-left: 18px; font-size: 14px; }.admin-table a { color: var(--action); }

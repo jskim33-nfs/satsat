@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -31,10 +32,12 @@ from pydantic import BaseModel, Field
 from satsat import updates
 from satsat.answer import NOT_FOUND, answer_from_evidence, build_evidence
 from satsat.config import Settings
+from satsat.convert.pipeline import list_failures
 from satsat.extract.figures import ensure_schema as fig_schema
 from satsat.extract.figures import fig_summary
 from satsat.extract.ocrjob import ensure_schema as ocr_schema
-from satsat.extract.ocrjob import ocr_summary, page_ocr_info
+from satsat.extract.ocrjob import low_agreement_pages, ocr_summary, page_ocr_info
+from satsat.index.neardup import list_splits, load_groups, rebuild_groups, split_out, unsplit
 from satsat.models.base import ChatModel
 from satsat.search.provider import LocalSearchProvider, SearchRequest
 from satsat.security import auth
@@ -70,6 +73,7 @@ CACHE_SECONDS = 600
 CACHE_MAX = 64  # 메모리에만 둔다 (디스크에 쓰지 않음)
 RELOAD_CHECK_SECONDS = 60  # 갱신이 끝났는지 확인하는 주기 (끝나면 색인을 다시 읽음)
 ADMIN_RECENT_RUNS = 10
+ADMIN_LIST_MAX = 200  # 관리 화면 점검 목록 최대 개수
 
 
 @dataclass
@@ -89,6 +93,8 @@ class AppContext:
     answer_cache: OrderedDict = field(default_factory=OrderedDict)  # (사용자, 질문, 방식)
     search_cache: OrderedDict = field(default_factory=OrderedDict)  # (사용자, 질문, 방식, k)
     limiter: auth.RateLimiter = field(default_factory=lambda: auth.RateLimiter(RATE_LIMITS))
+    doc_code: str | None = None  # 팩의 문서 번호 규칙 (묶음 다시 계산할 때)
+    sources: tuple[str, ...] = ()  # 팩의 외부 자료 연계 (관리 화면 표시)
     loaded_run: int = 0  # 지금 올린 색인이 반영한 마지막 갱신 id (updates.last_finished_id)
     # 관리 화면 '지금 갱신': 별도 프로세스로 `cli update --trigger button` (테스트에서는 바꿔 끼움)
     update_launcher: Callable[[AppContext], None] | None = None
@@ -100,6 +106,10 @@ class AppContext:
 class AnswerBody(BaseModel):
     q: str = Field(min_length=1, max_length=300)
     mode: str = Field("hybrid", pattern="^(hybrid|keyword)$")
+
+
+class DocBody(BaseModel):
+    doc_id: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class LoginBody(BaseModel):
@@ -576,6 +586,113 @@ def create_app(ctx: AppContext) -> FastAPI:
         ctx.update_launcher(ctx)
         return JSONResponse({"ok": True}, status_code=202)
 
+    def names_of(shas: set[str]) -> dict[str, str]:
+        """문서 ID → 원본 파일 경로 (관리 화면에만 보인다. 로그에는 남기지 않는다)."""
+        if not shas:
+            return {}
+        return dict(
+            ctx.conn.execute(
+                "SELECT sha256, MIN(rel_path) FROM files WHERE sha256 IN "
+                f"({','.join('?' * len(shas))}) GROUP BY sha256",
+                tuple(shas),
+            ).fetchall()
+        )
+
+    @app.get("/api/admin/problems")
+    def admin_problems(request: Request) -> dict:
+        """점검 목록: 처리 실패, 품질 의심(변환 표시), OCR 교차 확인 일치도 낮은 쪽."""
+        s = admin_only(request)
+        with ctx.lock:
+            failures = list_failures(ctx.conn)
+            quality = ctx.conn.execute(
+                "SELECT f.sha256, MIN(f.rel_path), f.format, r.page_count, r.native_pages, r.flags "
+                "FROM files f JOIN renditions r ON r.sha256 = f.sha256 "
+                "WHERE f.status='done' AND r.flags != '[]' GROUP BY f.sha256 ORDER BY MIN(f.id)"
+            ).fetchall()
+            low = low_agreement_pages(ctx.conn, ADMIN_LIST_MAX)
+            low_names = names_of({sha for sha, _, _ in low})
+            auth.audit(ctx.conn, s.username, "admin", "problems", _ip(request))
+        return {
+            "failures": [
+                {"path": f.rel_path, "format": f.format, "error": f.error or ""}
+                for f in failures[:ADMIN_LIST_MAX]
+            ],
+            "failures_total": len(failures),
+            "quality": [
+                {
+                    "doc_id": sha,
+                    "path": path,
+                    "format": fmt,
+                    "pages": pages,
+                    "native_pages": native,
+                    "flags": json.loads(flags),
+                }
+                for sha, path, fmt, pages, native, flags in quality[:ADMIN_LIST_MAX]
+            ],  # fmt: skip
+            "quality_total": len(quality),
+            "ocr_low": [
+                {"doc_id": sha, "path": low_names.get(sha, ""), "page_no": page, "agreement": agree}
+                for sha, page, agree in low
+            ],  # fmt: skip
+        }
+
+    @app.get("/api/admin/groups")
+    def admin_groups(request: Request) -> dict:
+        """같은 내용 묶음(큰 것부터)과 사람이 푼 기록."""
+        admin_only(request)
+        with ctx.lock:
+            groups = load_groups(ctx.conn)
+            splits = list_splits(ctx.conn)
+            pages = dict(ctx.conn.execute("SELECT sha256, page_count FROM renditions").fetchall())
+            names = names_of(set(groups) | {x for pair in splits for x in pair})
+        members: dict[str, list[str]] = {}
+        for sha, gid in groups.items():
+            members.setdefault(gid, []).append(sha)
+
+        def doc(sha: str) -> dict:
+            path = names.get(sha, "")
+            return {"doc_id": sha, "path": path, "fmt": Path(path).suffix.lstrip(".").upper(),
+                    "pages": pages.get(sha)}  # fmt: skip
+
+        ordered = sorted(members.values(), key=lambda m: (-len(m), names.get(min(m), "")))
+        split_docs = sorted({x for pair in splits for x in pair}, key=lambda x: names.get(x, ""))
+        return {
+            "groups": [
+                [doc(s) for s in sorted(m, key=lambda x: names.get(x, ""))] for m in ordered
+            ],  # fmt: skip
+            "split_docs": [doc(s) for s in split_docs],
+        }
+
+    def regroup(username: str, action: str, sha: str, request: Request) -> dict:
+        with ctx.lock:
+            if not ctx.conn.execute(
+                "SELECT 1 FROM files WHERE sha256=? AND status='done'", (sha,)
+            ).fetchone():
+                raise HTTPException(404, "없는 문서입니다.")
+            n = split_out(ctx.conn, sha) if action == "split" else unsplit(ctx.conn, sha)
+            rep = rebuild_groups(ctx.conn, ctx.doc_code)
+            ctx.group_of = load_groups(ctx.conn)
+            ctx.search_cache.clear()  # 묶음이 바뀐 결과 화면을 다시 만들게
+            ctx.answer_cache.clear()
+            auth.audit(ctx.conn, username, "admin", f"{action}:{sha}", _ip(request))
+        return {"pairs": n, "groups": rep.groups, "grouped_docs": rep.grouped_docs}
+
+    @app.post("/api/admin/groups/split")
+    def admin_group_split(body: DocBody, request: Request) -> dict:
+        """문서 하나를 지금 묶음에서 뺀다 ('같은 내용이 아님')."""
+        return regroup(admin_only(request).username, "split", body.doc_id, request)
+
+    @app.post("/api/admin/groups/unsplit")
+    def admin_group_unsplit(body: DocBody, request: Request) -> dict:
+        """빼기를 되돌린다 (다시 자동 판정에 맡김)."""
+        return regroup(admin_only(request).username, "unsplit", body.doc_id, request)
+
+    @app.get("/api/admin/sources")
+    def admin_sources(request: Request) -> dict:
+        """외부 자료 연계(팩 pack.yaml sources) 상태. 동기화 기능이 붙으면 마지막 동기화 시각 등."""
+        admin_only(request)
+        return {"sources": [{"name": n, "status": "not_synced"} for n in ctx.sources]}
+
     return app
 
 
@@ -687,6 +804,8 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         examples=pack.examples,
         pack_title=pack.title,
         group_of=groups,
+        doc_code=pack.doc_code,
+        sources=pack.sources,
         loaded_run=latest,
         update_launcher=launch_update,
         index_loader=index_loader,

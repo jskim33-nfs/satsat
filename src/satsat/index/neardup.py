@@ -252,3 +252,25 @@ def split_pair(conn: sqlcipher3.Connection, a: str, b: str) -> None:
         conn.execute(
             "INSERT OR IGNORE INTO dup_splits(sha_a, sha_b) VALUES (?,?)", (min(a, b), max(a, b))
         )
+
+
+def split_out(conn: sqlcipher3.Connection, sha: str) -> int:
+    """문서 하나를 지금 묶음에서 뺀다 (같은 묶음의 다른 판 모두와 '같은 문서 아님'). 쌍 수."""
+    groups = load_groups(conn)
+    gid = groups.get(sha)
+    others = [s for s, g in groups.items() if g == gid and s != sha] if gid else []
+    for other in others:
+        split_pair(conn, sha, other)
+    return len(others)
+
+
+def unsplit(conn: sqlcipher3.Connection, sha: str) -> int:
+    """split_out 되돌리기: 이 문서가 든 '같은 문서 아님' 기록을 지운다. 지운 쌍 수."""
+    ensure_schema(conn)
+    with conn:
+        return conn.execute("DELETE FROM dup_splits WHERE sha_a=? OR sha_b=?", (sha, sha)).rowcount
+
+
+def list_splits(conn: sqlcipher3.Connection) -> list[tuple[str, str]]:
+    ensure_schema(conn)
+    return conn.execute("SELECT sha_a, sha_b FROM dup_splits ORDER BY sha_a, sha_b").fetchall()

@@ -124,6 +124,177 @@ async function refresh() {
   timer = setTimeout(refresh, run ? 5000 : 30000);
 }
 
+// ───────── 점검 목록 ─────────
+const FLAG_LABELS = {
+  fallback_engine: "대체 변환기로 변환",
+  page_count_unverified: "원본 쪽 수 확인 못 함",
+  page_count_mismatch: "쪽 수가 원본과 다름",
+  many_blank_pages: "빈 쪽이 절반 이상",
+  all_blank: "모든 쪽이 빈 쪽",
+  no_text_layer: "글자 레이어 없음 (스캔)",
+  pdf_security_handler: "권한 제한 PDF",
+};
+const GROUPS_PAGE = 30;
+let allGroups = [];
+let shownGroups = GROUPS_PAGE;
+
+function fileCell(path) {
+  const td = el("td", "path", path.split(/[\\/]/).pop());
+  td.title = path; // 전체 경로는 마우스를 올리면
+  return td;
+}
+
+function viewLink(docId, page) {
+  const td = el("td");
+  const a = el("a", "", "보기");
+  a.href = `/view?${new URLSearchParams({ doc: docId, page: String(page) })}`;
+  td.append(a);
+  return td;
+}
+
+function emptyRow(tb, cols, text) {
+  const tr = el("tr");
+  const td = el("td", "muted", text);
+  td.colSpan = cols;
+  tr.append(td);
+  tb.append(tr);
+}
+
+async function loadProblems() {
+  let d;
+  try {
+    d = await api("/api/admin/problems");
+  } catch (e) {
+    return;
+  }
+  document.getElementById("fail-n").textContent = d.failures_total;
+  document.getElementById("quality-n").textContent = d.quality_total;
+  document.getElementById("ocr-n").textContent = d.ocr_low.length;
+  const fails = document.getElementById("fails");
+  fails.replaceChildren();
+  for (const f of d.failures) {
+    const tr = el("tr");
+    tr.append(fileCell(f.path), el("td", "", (f.format || "").toUpperCase()), el("td", "", f.error));
+    fails.append(tr);
+  }
+  if (!d.failures.length) emptyRow(fails, 3, "실패한 파일이 없습니다.");
+  const q = document.getElementById("quality");
+  q.replaceChildren();
+  for (const r of d.quality) {
+    const tr = el("tr");
+    const pages = r.native_pages && r.native_pages !== r.pages ? `${r.pages} (원본 ${r.native_pages})` : String(r.pages);
+    tr.append(fileCell(r.path), el("td", "", pages),
+      el("td", "", r.flags.map((f) => FLAG_LABELS[f] || f).join(", ")), viewLink(r.doc_id, 1));
+    q.append(tr);
+  }
+  if (!d.quality.length) emptyRow(q, 4, "품질 의심 문서가 없습니다.");
+  const o = document.getElementById("ocr-low");
+  o.replaceChildren();
+  for (const r of d.ocr_low) {
+    const tr = el("tr");
+    tr.append(fileCell(r.path), el("td", "", `${r.page_no}쪽`),
+      el("td", "", `${Math.round(r.agreement * 100)}%`), viewLink(r.doc_id, r.page_no));
+    o.append(tr);
+  }
+  if (!d.ocr_low.length) emptyRow(o, 4, "일치도가 낮은 쪽이 없습니다.");
+}
+
+// ───────── 같은 내용 묶음 ─────────
+async function regroup(action, docId, button) {
+  button.disabled = true;
+  try {
+    const r = await api(`/api/admin/groups/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Satsat": "1" },
+      body: JSON.stringify({ doc_id: docId }),
+    });
+    msg.textContent = `${action === "split" ? "묶음에서 뺐습니다" : "되돌렸습니다"} · 묶음 ${r.groups}개 (문서 ${r.grouped_docs}건)`;
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+  await loadGroups();
+}
+
+function renderGroups() {
+  const box = document.getElementById("groups");
+  box.replaceChildren();
+  const term = document.getElementById("group-filter").value.trim().toLowerCase();
+  const list = term
+    ? allGroups.filter((g) => g.some((m) => m.path.toLowerCase().includes(term)))
+    : allGroups;
+  for (const g of list.slice(0, shownGroups)) {
+    const det = el("details", "group");
+    const name = g[0].path.split(/[\\/]/).pop();
+    const sum = el("summary");
+    sum.append(el("span", "path", name), el("span", "muted", ` 외 ${g.length - 1}건 · ${[...new Set(g.map((m) => m.fmt))].join("·")}`));
+    det.append(sum);
+    const table = el("table", "admin-table");
+    const tb = el("tbody");
+    for (const m of g) {
+      const tr = el("tr");
+      const act = el("td");
+      const b = el("button", "link", "묶음에서 빼기");
+      b.type = "button";
+      b.addEventListener("click", () => regroup("split", m.doc_id, b));
+      act.append(b);
+      tr.append(fileCell(m.path), el("td", "", m.fmt), el("td", "", m.pages ? `${m.pages}쪽` : ""), viewLink(m.doc_id, 1), act);
+      tb.append(tr);
+    }
+    table.append(tb);
+    det.append(table);
+    box.append(det);
+  }
+  if (!list.length) box.append(el("p", "muted", term ? "찾는 이름의 묶음이 없습니다." : "묶인 문서가 없습니다."));
+  document.getElementById("more-groups").hidden = list.length <= shownGroups;
+}
+
+async function loadGroups() {
+  let d;
+  try {
+    d = await api("/api/admin/groups");
+  } catch (e) {
+    return;
+  }
+  allGroups = d.groups;
+  document.getElementById("group-n").textContent = `${d.groups.length}개 (문서 ${d.groups.reduce((n, g) => n + g.length, 0)}건)`;
+  renderGroups();
+  const sb = document.getElementById("splits");
+  sb.replaceChildren();
+  for (const s of d.split_docs) {
+    const tr = el("tr");
+    const act = el("td");
+    const b = el("button", "link", "되돌리기");
+    b.type = "button";
+    b.addEventListener("click", () => regroup("unsplit", s.doc_id, b));
+    act.append(b);
+    tr.append(fileCell(s.path), el("td", "", s.fmt), act);
+    sb.append(tr);
+  }
+  document.getElementById("splits-box").hidden = !d.split_docs.length;
+}
+
+document.getElementById("group-filter").addEventListener("input", () => { shownGroups = GROUPS_PAGE; renderGroups(); });
+document.getElementById("more-groups").addEventListener("click", () => { shownGroups += GROUPS_PAGE; renderGroups(); });
+
+// ───────── 외부 자료 연계 ─────────
+async function loadSources() {
+  const box = document.getElementById("sources");
+  box.replaceChildren();
+  let d;
+  try {
+    d = await api("/api/admin/sources");
+  } catch (e) {
+    return;
+  }
+  if (!d.sources.length) {
+    box.append(el("p", "muted", "아직 연결된 외부 자료가 없습니다. 도메인 팩(pack.yaml)의 sources에 연계를 추가하면 여기서 동기화 상태를 봅니다."));
+    return;
+  }
+  const ul = el("ul", "plain");
+  for (const s of d.sources) ul.append(el("li", "", `${s.name} — ${s.status === "not_synced" ? "동기화 전" : s.status}`));
+  box.append(ul);
+}
+
 btn.addEventListener("click", async () => {
   btn.disabled = true;
   msg.textContent = "갱신을 시작하는 중…";
@@ -135,4 +306,9 @@ btn.addEventListener("click", async () => {
   setTimeout(refresh, 1500);
 });
 
-initHeader().then(refresh);
+initHeader().then(() => {
+  refresh();
+  loadProblems();
+  loadGroups();
+  loadSources();
+});
