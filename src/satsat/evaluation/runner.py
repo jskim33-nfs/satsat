@@ -30,6 +30,8 @@ CONFIGS: dict[str, dict] = {
     "no-variants": {"expand": True, "vectors": True, "variants": False},
     # 그림 설명(AI) 청크를 순위에서 뺀 것 — 그림 설명 효과 비교용 (같은 색인, 후보에서만 제외)
     "no-figures": {"expand": True, "vectors": True, "exclude_chunk_types": ("figure",)},
+    # '사진' 질의에 이미지 파일 순위를 더하지 않은 것 — 사진 의도 효과 비교용
+    "no-image-intent": {"expand": True, "vectors": True, "image_intent": False},
 }
 
 

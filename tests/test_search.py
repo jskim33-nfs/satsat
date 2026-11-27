@@ -19,6 +19,7 @@ from satsat.search import (
     SearchRequest,
     rrf,
 )
+from satsat.search.provider import wants_image
 from satsat.security.keys import InMemoryKeyProvider
 from satsat.store.storage import Storage
 
@@ -149,6 +150,34 @@ def test_title_match_surfaces_doc_without_body_match(provider) -> None:
     assert "접근통제 가이드" in titles  # 본문엔 없고 파일 이름에만 있음
     guide = next(h for h in hits if h.title == "접근통제 가이드")
     assert guide.page_no == 1 and guide.snippet  # 본문 청크가 없으면 쪽 원문 발췌
+
+
+def test_wants_image_words() -> None:
+    assert wants_image("카톡으로 받은 보고서 사진") and wants_image("현장 Photo")
+    assert not wants_image("접근 통제 정책")
+
+
+def test_image_intent_lifts_image_files_only_for_photo_queries(provider) -> None:
+    hits = provider.search(SearchRequest("접근 기록 정책 사진", k=10, image_intent=False))
+    assert len({h.doc_id for h in hits}) >= 2
+    best: dict[str, int] = {}
+    for h in hits:
+        best.setdefault(h.doc_id, h.rank)
+    last = max(best, key=best.__getitem__)  # 가장 아래에 있는 문서를 '이미지 파일'로 표시
+    provider.image_docs = {last}
+    try:
+        on = provider.search(SearchRequest("접근 기록 정책 사진", k=10))
+        rank_on = min(h.rank for h in on if h.doc_id == last)
+        rank_off = min(h.rank for h in hits if h.doc_id == last)
+        assert rank_on < rank_off  # 사진 질의 → 이미지 파일이 올라감
+        # '사진' 낱말이 없으면 순위 그대로
+        plain_on = provider.search(SearchRequest("접근 기록 정책", k=10))
+        plain_off = provider.search(SearchRequest("접근 기록 정책", k=10, image_intent=False))
+        assert [(h.doc_id, h.page_no) for h in plain_on] == [
+            (h.doc_id, h.page_no) for h in plain_off
+        ]
+    finally:
+        provider.image_docs = set()
 
 
 def test_results_are_pages_unique_and_ranked(provider) -> None:

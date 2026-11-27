@@ -37,6 +37,12 @@ SNIPPET_CHARS = 160
 # | second(낱말을 바꾼 질의로 한 번 더 검색해 낮은 가중치로 더함)
 VARIANT_VECTOR = "second"
 VARIANT_VECTOR_WEIGHT = 0.5
+# '사진·이미지'를 찾는 질의: 이미 찾은 후보 가운데 이미지 파일만 모은 순위를 RRF에 하나 더 넣는다.
+# 새 후보를 끌어오지 않고 순서만 바꾼다. 휴대폰으로 받은 사진이 같은 내용의 원본 문서에 밀리던 문제
+# (행정 평가 카톡 사진). 분야와 무관한 일반어만 (PRD-8). 가중치는 평가로 정함.
+IMAGE_FORMATS = ("jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp")
+IMAGE_INTENT_WORDS = ("사진", "이미지", "photo", "image")
+IMAGE_INTENT_WEIGHT = 1.0
 
 
 @dataclass(frozen=True)
@@ -49,6 +55,8 @@ class SearchRequest:
     vectors: bool = True  # 벡터 순위 사용 (벡터 색인이 있을 때)
     variants: bool = True  # 표기 변형(리프레쉬/리프레시 등)도 찾기 — 평가 'no-variants'로 비교
     exclude_chunk_types: tuple[str, ...] = ()  # 이 종류의 청크는 순위에서 뺀다 (예: AI 그림 설명)
+    # '사진' 질의면 이미지 파일 순위를 더함 — 평가 'no-image-intent'로 비교
+    image_intent: bool = True
 
 
 @dataclass(frozen=True)
@@ -94,6 +102,12 @@ def _snippet(text: str, weights: dict[str, float]) -> str:
     return ("…" if start else "") + flat[start:end] + ("…" if end < len(flat) else "")
 
 
+def wants_image(query: str) -> bool:
+    """질의가 사진·이미지 자체를 찾는지 (낱말 포함 여부, 대소문자 무시)."""
+    low = query.lower()
+    return any(w in low for w in IMAGE_INTENT_WORDS)
+
+
 class LocalSearchProvider:
     name = "local"
 
@@ -117,6 +131,14 @@ class LocalSearchProvider:
         self.expander = QueryExpander(glossary, lexical.tokenizer)
         self.titles = document_titles(conn)
         self._vocab: Counter[str] | None = None  # 표기 변형 확인용 자료 낱말 (처음 쓸 때 만듦)
+        marks = ",".join("?" * len(IMAGE_FORMATS))
+        self.image_docs = {
+            r[0]
+            for r in conn.execute(
+                f"SELECT DISTINCT sha256 FROM files WHERE status='done' AND format IN ({marks})",
+                IMAGE_FORMATS,
+            )
+        }
 
     @property
     def vocab(self) -> Counter[str]:
@@ -211,6 +233,12 @@ class LocalSearchProvider:
                 title_rank.extend((t.sha256, p) for p in pages[:TITLE_PAGES_PER_DOC])
             rankings.append(title_rank)
             weights.append(TITLE_WEIGHT)
+
+        if req.image_intent and self.image_docs and wants_image(req.query):
+            images = [key for key, _ in rrf(rankings, weights=weights) if key[0] in self.image_docs]
+            if images:
+                rankings.append(images)
+                weights.append(IMAGE_INTENT_WEIGHT)
 
         fused = rrf(rankings, weights=weights)[: req.k]
         return [
