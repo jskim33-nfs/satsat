@@ -53,10 +53,11 @@
 ## 7. 점검 항목 (완료 기준과 연결)
 
 - [x] 비로그인 상태로 모든 라우트 접근 시 401/리다이렉트 (자동 테스트: `tests/test_web.py::test_every_route_requires_login`)
-- [ ] 저장 디렉터리 전체에서 평문 문자열 샘플 검색 시 검출 0건 (자동 테스트)
+- [x] 저장 디렉터리 전체에서 평문 문자열 샘플 검색 시 검출 0건 (자동 테스트: `tests/test_security.py::test_no_plaintext_anywhere_in_data_dir` — 합성 표식으로 색인·OCR·그림 설명·임베딩·웹 검색·답변까지 돌린 뒤 데이터 폴더 전체·임시 폴더를 UTF-8/UTF-16/CP949로 훑음, 양성 대조 포함)
+  - 실제 환경 점검: `python -m satsat.cli security-scan` — 실제 문서 조각을 무작위로 뽑아 데이터 폴더·OS 임시 폴더를 훑음(한글·PowerPoint 자동화의 임시 파일까지). 조각은 출력하지 않음, 발견 시 종료 코드 1
 - [x] 외부 어댑터 비활성 상태에서 외부 LLM 도메인 연결 시도 0건 (자동 테스트: `tests/test_vectors.py::test_no_outbound_connections_with_local_models`, 루프백 외 연결 0건)
-- [ ] 로그 파일에 원문 텍스트 미포함 (샘플 문장 grep)
-- [ ] `.env`·키 파일이 git에 추적되지 않음
+- [x] 로그 파일에 원문 텍스트 미포함 (자동 테스트: `tests/test_security.py::test_console_output_has_no_source_text` — 운영 명령 index·update·dups·status·variants와 웹 검색·열람·답변의 출력 전부에 표식·검색어 없음. 프로그램은 logging을 쓰지 않고 출력은 콘솔뿐, 감사 로그는 암호화 DB)
+- [x] `.env`·키 파일이 git에 추적되지 않음 (자동 테스트: `tests/test_security.py::test_secrets_and_data_not_tracked_by_git` — 추적 파일 검사 + `.gitignore`가 실제로 막는지)
 
 ## 8. 추후 결정 (Q4)
 

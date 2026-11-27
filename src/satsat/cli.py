@@ -473,6 +473,48 @@ def cmd_update(st: Storage, settings: Settings, args: argparse.Namespace) -> Non
     conn.close()
 
 
+def cmd_security_scan(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
+    """실제 환경 평문 점검: 실제 문서 조각을 데이터 폴더·임시 폴더에서 찾는다 (조각은 출력 안 함).
+    평문이 보인 파일이 있으면 종료 코드 1."""
+    import tempfile
+
+    from satsat.security.scan import patterns, sample_phrases, scan
+
+    conn = st.connect()
+    phrases = sample_phrases(conn, args.samples)
+    roots_in_db = [Path(r[0]) for r in conn.execute("SELECT DISTINCT source_root FROM files")]
+    conn.close()
+    if not phrases:
+        sys.exit("색인된 원문이 없어 점검할 조각을 뽑지 못했습니다.")
+    roots = [settings.data_dir, Path(tempfile.gettempdir()), *args.extra]
+    skip = [*settings.source_dirs, *roots_in_db]  # 원본 폴더는 원래 평문
+    print(
+        f"점검: 실제 문서 조각 {len(phrases)}개 × 인코딩 3가지 · 대상 폴더 {len(roots)}곳",
+        flush=True,
+    )
+    start = time.perf_counter()
+    last = 0.0
+
+    def _progress(files: int, size: int) -> None:
+        nonlocal last
+        now = time.perf_counter()
+        if now - last >= 30:
+            last = now
+            print(f"  파일 {files}개 · {size / 1e9:.1f} GB · 경과 {_fmt_secs(now - start)}",
+                  flush=True)  # fmt: skip
+
+    rep = scan(roots, patterns(phrases), skip=skip, on_file=_progress)
+    print(
+        f"끝: 파일 {rep.files}개 · {rep.bytes / 1e9:.1f} GB · 못 읽음 {rep.unreadable} · "
+        f"평문 발견 {len(rep.hits)}곳 · 경과 {_fmt_secs(time.perf_counter() - start)}",
+        flush=True,
+    )
+    for h in rep.hits:  # 경로만 (화면 전용, 내용은 출력하지 않음)
+        print(f"  평문: {h}")
+    if rep.hits:
+        sys.exit(1)
+
+
 def cmd_serve(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
     import ipaddress
 
@@ -545,6 +587,9 @@ def main(argv: list[str] | None = None) -> None:
     up.add_argument("--ocr-model", default=DEFAULT_OCR_MODEL)
     up.add_argument("--figure-model", default="gemma4:31b")
     up.add_argument("--no-figures", action="store_true", help="그림 설명 단계 건너뜀")
+    sc = sub.add_parser("security-scan", help="실제 환경 평문 점검 (데이터·임시 폴더)")
+    sc.add_argument("--samples", type=int, default=20, help="뽑을 실제 문서 조각 수")
+    sc.add_argument("--extra", type=Path, action="append", default=[], help="함께 훑을 폴더")
     sv = sub.add_parser("serve", help="웹 서비스")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
@@ -572,6 +617,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_variants(st, settings, args)
     elif args.cmd == "update":
         cmd_update(st, settings, args)
+    elif args.cmd == "security-scan":
+        cmd_security_scan(st, settings, args)
     elif args.cmd == "serve":
         cmd_serve(st, settings, args)
     else:
