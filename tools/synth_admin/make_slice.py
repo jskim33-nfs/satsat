@@ -76,11 +76,16 @@ def main() -> None:
             if out.exists():
                 continue
             hp = html_dir / f"{d['id']}.html"
-            hp.write_text(doc_html(d, bodies[d["id"]], photos), encoding="utf-8")
+            hp.write_text(doc_html(d, bodies[d["id"]], photos), encoding="cp949",
+                          errors="xmlcharrefreplace")  # fmt: skip
             pdf_copy = args.work / "pdf" / f"{d['id']}.pdf"  # 스캔·휴대폰 사진용
             if d["fmt"] == "scan":
                 hg.html_to(hp, {"PDF": pdf_copy})
                 scan_pdf(pdf_copy, out, seed=len(d["id"]))
+            elif d["fmt"] == "pdf":  # 같은 키 "PDF"를 두 번 쓰면 사본만 남는다
+                hg.html_to(hp, {"PDF": pdf_copy})
+                out.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(pdf_copy, out)
             else:
                 hg.html_to(hp, {d["fmt"].upper(): out, "PDF": pdf_copy})
             print(f"  {d['fmt']:5} {d['path']}", flush=True)

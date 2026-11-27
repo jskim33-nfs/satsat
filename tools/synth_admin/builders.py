@@ -45,7 +45,11 @@ def _table_html(t: dict) -> str:
 
 def doc_html(spec: dict, sections: list[tuple[str, list[str]]], img_dir: Path) -> str:
     """사양 + 절별 본문 → HTML. 표·사진은 사양의 after(절 제목) 뒤에 넣는다."""
-    out = [f"<html><head><meta charset='utf-8'><style>{CSS}</style></head><body>"]
+    # 한글은 meta charset을 무시하고 시스템 코드 페이지(CP949)로 읽는다 → 파일도 CP949로 쓴다 (make_slice)
+    out = [
+        '<html><head><meta http-equiv="Content-Type" content="text/html; charset=euc-kr">'
+        f"<style>{CSS}</style></head><body>"
+    ]
     out.append('<p class="mark">[합성 문서] 가상 기관·인물·지명 — 실제와 무관</p>')
     if spec.get("doc_no"):
         out.append(f'<p class="meta">{html.escape(spec["doc_no"])}</p>')
