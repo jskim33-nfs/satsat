@@ -91,19 +91,53 @@ def fetch_news(nid: int, out: Path) -> int:
     return n
 
 
+MOIS = "A00031"  # 정책브리핑 부처 코드: 행정안전부
+TOPIC_WORDS = ("호우", "태풍", "산불", "대설", "한파", "폭염", "지진", "대피", "훈련", "민방위", "인파",
+               "침수", "산사태", "복구", "재난문자", "재난", "중대본", "안전점검", "풍수해", "화학")  # fmt: skip
+
+
+def crawl_ids(pages: int, limit: int) -> list[int]:
+    """행정안전부 보도자료 목록(2021~)을 훑어 제목에 재난 낱말이 있는 것의 newsId."""
+    out: list[int] = []
+    for page in range(1, pages + 1):
+        url = (f"{BASE}/briefing/pressReleaseList.do?repCodeType=A&repCode={MOIS}"
+               f"&startDate=2021-01-01&endDate=2026-11-27&pageIndex={page}")  # fmt: skip
+        text = _get(url)[0].decode("utf-8", errors="replace")
+        items = re.findall(r"pressReleaseView\.do\?newsId=(\d+)[^>]*>\s*<span class=\"text\">\s*"
+                           r"<strong>([^<]+)</strong>", text)  # fmt: skip
+        if not items:
+            break
+        for nid, title in items:
+            if int(nid) not in out and any(w in title for w in TOPIC_WORDS):
+                out.append(int(nid))
+        if len(out) >= limit:
+            break
+        time.sleep(1)
+    return out[:limit]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=Path(r"E:\satsat-admin-samples\공개자료"))
+    ap.add_argument(
+        "--crawl", type=int, default=0, help="목록을 훑어 더 받을 보도자료 수 (0=고정 목록만)"
+    )
+    ap.add_argument("--pages", type=int, default=150, help="훑을 목록 쪽 수 상한")
     args = ap.parse_args()
     total = fails = 0
-    for i, nid in enumerate(NEWS_IDS, 1):
+    ids = list(NEWS_IDS)
+    if args.crawl:
+        extra = [n for n in crawl_ids(args.pages, args.crawl + len(ids)) if n not in ids]
+        ids += extra[: args.crawl]
+        print(f"목록에서 고른 보도자료 {len(extra[: args.crawl])}건", flush=True)
+    for i, nid in enumerate(ids, 1):
         try:
             total += fetch_news(nid, args.out)
         except Exception as e:  # noqa: BLE001 - 한 건 실패가 전체를 멈추지 않게
             fails += 1
             print(f"  실패 {nid}: {type(e).__name__}", flush=True)
-        if i % 10 == 0:
-            print(f"[{i}/{len(NEWS_IDS)}] 받은 파일 {total}", flush=True)
+        if i % 20 == 0:
+            print(f"[{i}/{len(ids)}] 받은 파일 {total}", flush=True)
         time.sleep(1)
     for name, url in DIRECT:
         dest = args.out / "공개 PDF" / name
