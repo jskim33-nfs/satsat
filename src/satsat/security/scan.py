@@ -126,7 +126,7 @@ def scan(
                 rep.bytes += st.st_size
                 if hit:
                     rep.hits.append(str(p))
-                    # EFS: 같은 계정으로 읽으면 평문이지만 디스크에는 암호문 (그래도 남으면 안 되는 파일)
+                    # EFS: 같은 계정으로 읽으면 평문, 디스크에는 암호문 (그래도 남으면 안 됨)
                     if getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_ENCRYPTED:
                         rep.efs.add(str(p))
                 if on_file:
