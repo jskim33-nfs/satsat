@@ -1,0 +1,32 @@
+# 용어 사전 — 행정 실무 줄임말·통칭
+# 실무자가 대화에서 쓰는 줄임말과 문서·파일 이름에 적힌 정식 표기를 묶는다.
+# 상태: 초안 (2026-11-27 작성, 실무자 검토 필요)
+status: draft
+terms:
+  - canonical: 카카오톡
+    synonyms: [카톡]
+    en: [KakaoTalk, kakao]
+    category: 업무 도구
+    note: "휴대폰으로 받은 파일 이름이 'KakaoTalk_날짜_번호'로 저장된다"
+
+  - canonical: 중앙재난안전대책본부
+    synonyms: [중대본, 중앙대책본부]
+    category: 조직
+    note: "회의자료 파일 이름에는 주로 '중대본'"
+
+  - canonical: 국정감사
+    synonyms: [국감]
+    category: 업무
+
+  - canonical: 재난문자
+    synonyms: [긴급재난문자, 안전안내문자, 재난 문자]
+    en: [CBS]
+    category: 업무
+
+  - canonical: 상황보고
+    synonyms: [상황 보고, 대처상황, 대처 상황]
+    category: 문서 종류
+
+  - canonical: 보도자료
+    synonyms: [보도 자료, 언론 보도자료]
+    category: 문서 종류
