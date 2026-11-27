@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Protocol
 
 import sqlcipher3
@@ -23,6 +24,7 @@ from satsat.domain.models import Glossary
 from satsat.index.lexical import ChunkHit, LexicalIndex, document_titles
 from satsat.index.vectors import VectorIndex
 from satsat.models.base import Embedder
+from satsat.search.dates import Period, doc_period, match_level, query_period
 from satsat.search.expand import QUERY_WEIGHT, VARIANT_WEIGHT, ExpandedQuery, QueryExpander
 from satsat.search.rrf import rrf
 from satsat.search.variants import corpus_words, query_variants
@@ -43,6 +45,9 @@ VARIANT_VECTOR_WEIGHT = 0.5
 IMAGE_FORMATS = ("jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp")
 IMAGE_INTENT_WORDS = ("사진", "이미지", "photo", "image")
 IMAGE_INTENT_WEIGHT = 1.0
+# 날짜('2024년 3월', '작년')가 든 질의: 후보 가운데 문서 날짜가 맞는 것(연·월 일치 먼저)만 모은
+# 순위를 RRF에 더한다. 질의의 연도 숫자가 파일 이름에 연도가 든 다른 문서와 맞아 정답이 밀리던 문제.
+DATE_INTENT_WEIGHT = 1.0
 
 
 @dataclass(frozen=True)
@@ -57,6 +62,8 @@ class SearchRequest:
     exclude_chunk_types: tuple[str, ...] = ()  # 이 종류의 청크는 순위에서 뺀다 (예: AI 그림 설명)
     # '사진' 질의면 이미지 파일 순위를 더함 — 평가 'no-image-intent'로 비교
     image_intent: bool = True
+    # 날짜가 든 질의면 문서 날짜가 맞는 순위를 더함 — 평가 'no-date-intent'로 비교
+    date_intent: bool = True
 
 
 @dataclass(frozen=True)
@@ -131,6 +138,8 @@ class LocalSearchProvider:
         self.expander = QueryExpander(glossary, lexical.tokenizer)
         self.titles = document_titles(conn)
         self._vocab: Counter[str] | None = None  # 표기 변형 확인용 자료 낱말 (처음 쓸 때 만듦)
+        self._periods: dict[str, Period | None] | None = None
+        self.today = date.today()
         marks = ",".join("?" * len(IMAGE_FORMATS))
         self.image_docs = {
             r[0]
@@ -139,6 +148,16 @@ class LocalSearchProvider:
                 IMAGE_FORMATS,
             )
         }
+
+    @property
+    def doc_periods(self) -> dict[str, Period | None]:
+        """문서별 날짜(연·월) — 처음 쓸 때 파일 이름과 첫 쪽 앞부분에서 계산."""
+        if self._periods is None:
+            heads = dict(self.conn.execute("SELECT sha256, text FROM page_texts WHERE page_no=1"))
+            self._periods = {
+                sha: doc_period(title, heads.get(sha) or "") for sha, title in self.titles.items()
+            }
+        return self._periods
 
     @property
     def vocab(self) -> Counter[str]:
@@ -239,6 +258,17 @@ class LocalSearchProvider:
             if images:
                 rankings.append(images)
                 weights.append(IMAGE_INTENT_WEIGHT)
+
+        want = query_period(req.query, self.today) if req.date_intent else None
+        if want is not None:
+            levels = {
+                key: match_level(self.doc_periods.get(key[0]), want)
+                for key, _ in rrf(rankings, weights=weights)
+            }
+            dated = [k for k in levels if levels[k] == 2] + [k for k in levels if levels[k] == 1]
+            if dated:
+                rankings.append(dated)
+                weights.append(DATE_INTENT_WEIGHT)
 
         fused = rrf(rankings, weights=weights)[: req.k]
         return [

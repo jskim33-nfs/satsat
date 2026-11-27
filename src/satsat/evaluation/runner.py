@@ -32,6 +32,8 @@ CONFIGS: dict[str, dict] = {
     "no-figures": {"expand": True, "vectors": True, "exclude_chunk_types": ("figure",)},
     # '사진' 질의에 이미지 파일 순위를 더하지 않은 것 — 사진 의도 효과 비교용
     "no-image-intent": {"expand": True, "vectors": True, "image_intent": False},
+    # 날짜가 든 질의에 문서 날짜 순위를 더하지 않은 것 — 날짜 해석 효과 비교용
+    "no-date-intent": {"expand": True, "vectors": True, "date_intent": False},
 }
 
 
