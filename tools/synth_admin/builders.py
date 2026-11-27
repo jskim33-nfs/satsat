@@ -118,12 +118,10 @@ def write_xlsx(path: Path, sheets: list[dict]) -> None:
         wb = xl.Workbooks.Add()
         while wb.Worksheets.Count > 1:
             wb.Worksheets(wb.Worksheets.Count).Delete()
-        for i, sh in enumerate(sheets):
-            ws = (
-                wb.Worksheets(1)
-                if i == 0
-                else wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count))
-            )
+        # Add(After=…) 이름 인자는 pywin32에서 무시되어 시트가 거꾸로 쌓인다 → 뒤에서부터 만들고
+        # 인자 없는 Add()(맨 앞에 삽입)로 쌓으면 원래 순서가 된다
+        for i, sh in enumerate(reversed(sheets)):
+            ws = wb.Worksheets(1) if i == 0 else wb.Worksheets.Add()
             ws.Name = sh["name"][:31]
             r = 1
             ws.Cells(r, 1).Value = f"[합성 문서] {sh.get('title', '')}"

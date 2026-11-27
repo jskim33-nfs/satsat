@@ -61,6 +61,11 @@ SCENES = {
         "and grey smoke, a firefighting helicopter carrying a water bucket, orange flames, view from "
         "a distant rural road with power lines"
     ),
+    "wildfire_far": (  # 전체판용: 앞쪽에 사람 얼굴이 끼어드는 것을 막음
+        "large forest fire on a pine-covered mountain ridge in Korea, thick white and grey smoke, "
+        "a firefighting helicopter carrying a water bucket, orange flames, landscape photo taken "
+        "from across a wide empty valley, nobody in the frame"
+    ),
     "wildfire_after": (
         "burned pine forest hillside after a wildfire in rural Gangwon-do Korea, blackened trunks "
         "and ash, a few modern Korean country houses with grey and blue metal roofs, overcast "
@@ -89,6 +94,70 @@ SCENES = {
     "site_visit_group": (
         "{n} South Korean civil servants in business casual standing in a row in front of a modern "
         "glass public building, lanyards, daytime, upper bodies visible"
+    ),
+    "typhoon_coast": (
+        "huge storm waves crashing over a seawall in a small Korean fishing harbor during a typhoon, "
+        "fishing boats tied up, dark sky, heavy rain, wind-bent trees, landscape photo from a hill "
+        "above the harbor, nobody in the frame"
+    ),
+    "typhoon_damage": (
+        "aftermath of a typhoon in a Korean coastal town, fallen roadside trees, torn metal roofs, "
+        "workers in work clothes and helmets clearing debris, utility crew repairing power lines, "
+        "overcast"
+    ),
+    "snow_village": (
+        "rural Korean mountain village buried in deep snow, low houses with snow-covered roofs, "
+        "a snowplow truck clearing a narrow road, workers with shovels, grey winter sky"
+    ),
+    "snow_greenhouse": (
+        "collapsed plastic greenhouses under heavy snow in a Korean farming area, bent metal frames, "
+        "farmers in winter jackets checking the damage, winter morning"
+    ),
+    "heat_shelter": (
+        "community cooling center inside a Korean neighborhood senior center, elderly residents "
+        "sitting on floor cushions and chairs, electric fans and an air conditioner, water bottles, "
+        "summer afternoon, candid"
+    ),
+    "heat_street": (
+        "scorching summer day on a Seoul street crosswalk, shade tent by the crosswalk, pedestrians "
+        "with parasols and hand fans, heat haze over asphalt, a water-spraying truck"
+    ),
+    "quake_damage": (
+        "cracked exterior wall and fallen roof tiles of an older low-rise building in a Korean town "
+        "after a moderate earthquake, debris on the sidewalk, safety tape"
+    ),
+    "quake_inspection": (
+        "Korean building safety inspectors in work jackets and helmets examining cracks in a school "
+        "building wall with a flashlight and tablet, daytime"
+    ),
+    "chem_response": (
+        "hazmat responders in full yellow chemical protective suits and gas masks at a large "
+        "industrial complex in Korea, fire trucks and a decontamination tent, white vapor, seen "
+        "from a distance"
+    ),
+    "chem_decon": (
+        "decontamination station with an inflatable shower tent, responders in protective suits "
+        "spraying water, emergency vehicles, industrial tanks in the background"
+    ),
+    # 축제 장면: 노점·골목은 등롱·한자 간판을 그려 중국풍이 된다 → 간판 없는 한강 공원·지하철 출구
+    "crowd_festival": (
+        "huge crowd sitting on picnic mats on the grass of a Han River park in Seoul at dusk "
+        "waiting for a fireworks festival, modern high-rise apartments across the river, safety "
+        "staff in reflective vests walking along a cleared path, wide shot from high above"
+    ),
+    "crowd_control": (
+        "police officers in reflective vests guiding a dense crowd up the wide stairs of a modern "
+        "Seoul subway station exit at night after a fireworks festival, metal barriers forming "
+        "one-way lanes, plain concrete and glass surroundings"
+    ),
+    "award_ceremony": (
+        "award ceremony in a large government auditorium, a South Korean official in a navy suit "
+        "receiving a plaque on stage, applauding audience seen from behind, stage lights"
+    ),
+    "small_meeting": (
+        "about ten South Korean civil servants in {office_wear} seated around a meeting table in a "
+        "small conference room, one person presenting slides on a wall screen showing a bar chart, "
+        "candid, seen from the side"
     ),
     "townhall": (
         "town hall meeting in a modern auditorium, a speaker at a lectern seen from the back of the "

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import shutil
@@ -15,18 +16,17 @@ import subprocess
 from pathlib import Path
 
 from .builders import Hangul, doc_html, phone_photo, scan_pdf, write_pptx, write_xlsx
-from .plan_slice import questions, scene_requests, specs
 from .writer import Writer
 
 REPO = Path(__file__).resolve().parents[2]
 IMAGEGEN = REPO / "tools" / "imagegen"
 
 
-def make_photos(work: Path) -> Path:
+def make_photos(work: Path, requests: list[dict]) -> Path:
     photos = work / "photos"
     scenes = work / "scenes.json"
     scenes.parent.mkdir(parents=True, exist_ok=True)
-    scenes.write_text(json.dumps(scene_requests(), ensure_ascii=False), encoding="utf-8")
+    scenes.write_text(json.dumps(requests, ensure_ascii=False), encoding="utf-8")
     env = dict(os.environ, HF_HUB_CACHE=r"E:\models\huggingface\hub", HF_HUB_OFFLINE="1",
                PYTHONIOENCODING="utf-8")  # fmt: skip
     env.pop("HF_HOME", None)
@@ -45,18 +45,40 @@ def main() -> None:
         type=Path,
         default=REPO / "domains" / "disaster-admin" / "eval" / "questions.jsonl",
     )
+    ap.add_argument("--plan", default="slice", choices=["slice", "full"])
+    ap.add_argument("--only", help="이 묶음(group)만 만든다 (쉼표 목록)")
+    ap.add_argument("--questions-only", action="store_true")
     args = ap.parse_args()
+    plan = importlib.import_module(f".plan_{args.plan}", __package__)
 
-    print("1) 사진", flush=True)
-    photos = make_photos(args.work)
-    writer = Writer(args.work / "text_cache.json")
-    docs = specs()
-    by_id = {d["id"]: d for d in docs}
+    docs = plan.specs()
+    if not args.questions_only:
+        print("1) 사진", flush=True)
+        photos = make_photos(args.work, plan.scene_requests())
+        writer = Writer(args.work / "text_cache.json")
+        groups = list(dict.fromkeys(d.get("group", "all") for d in docs))
+        if args.only:
+            groups = [g for g in groups if g in args.only.split(",")]
+        for n, g in enumerate(groups, 1):
+            part = [d for d in docs if d.get("group", "all") == g]
+            build_group(part, docs, writer, photos, args)
+            print(f"묶음 끝 [{n}/{len(groups)}] {g} · 문서 {len(part)}건", flush=True)
 
-    print("2) 본문", flush=True)
+    print("4) 평가 질문", flush=True)
+    args.questions.parent.mkdir(parents=True, exist_ok=True)
+    qs = plan.questions(str(args.root))
+    args.questions.write_text("\n".join(json.dumps(q, ensure_ascii=False) for q in qs) + "\n",
+                              encoding="utf-8")  # fmt: skip
+    print(f"끝: 문서 {len(docs)}건 · 질문 {len(qs)}개 → {args.root}", flush=True)
+
+
+def build_group(docs: list[dict], all_docs: list[dict], writer: Writer, photos: Path,
+                args: argparse.Namespace) -> None:  # fmt: skip
+    """묶음 하나: 본문(gemma) → 한글 문서 → 엑셀·PPT·사진·휴대폰 사진."""
+    by_id = {d["id"]: d for d in all_docs}
     bodies: dict[str, list[tuple[str, list[str]]]] = {}
     for d in docs:
-        if "sections" not in d:
+        if "sections" not in d or (args.root / d["path"]).exists():
             continue
         secs = []
         for heading, facts, n in d["sections"]:
@@ -65,7 +87,6 @@ def main() -> None:
         bodies[d["id"]] = secs
         print(f"  본문 {d['id']}", flush=True)
 
-    print("3) 파일", flush=True)
     html_dir = args.work / "html"
     html_dir.mkdir(parents=True, exist_ok=True)
     with Hangul() as hg:
@@ -89,7 +110,7 @@ def main() -> None:
             else:
                 hg.html_to(hp, {d["fmt"].upper(): out, "PDF": pdf_copy})
             print(f"  {d['fmt']:5} {d['path']}", flush=True)
-    for d in docs:
+    for d in sorted(docs, key=lambda x: x["fmt"] == "phone"):  # 휴대폰 사진은 원본 PDF 뒤에
         out = args.root / d["path"]
         if out.exists():
             continue
@@ -105,13 +126,6 @@ def main() -> None:
         else:
             continue
         print(f"  {d['fmt']:5} {d['path']}", flush=True)
-
-    print("4) 평가 질문", flush=True)
-    args.questions.parent.mkdir(parents=True, exist_ok=True)
-    qs = questions(str(args.root))
-    args.questions.write_text("\n".join(json.dumps(q, ensure_ascii=False) for q in qs) + "\n",
-                              encoding="utf-8")  # fmt: skip
-    print(f"끝: 문서 {len(docs)}건 · 질문 {len(qs)}개 → {args.root}", flush=True)
 
 
 if __name__ == "__main__":
