@@ -35,7 +35,7 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - 남음: 글꼴 깨짐 육안 점검(사용자)
 - [x] **평가셋 30문항 작성** (2026-11-26) — 39문항(사용자 32 + 합성 엑셀 7: q033~q039, Claude 작성). 양식: `domains/fire-investigation/eval/평가셋_작성양식.xlsx` (`scripts/make_eval_template.ps1`, git 제외) → 받으면 questions.jsonl 변환
 - [x] 기존 검색기로 평가셋 기준선 측정 (2026-11-26, `eval/baseline_legacy.py`)
-  - HWP 정답 10문항 문서 Hit@5: 기존 30.0% · 신규(Qwen3 결합) 90.0%, 신규만 찾음 6 · 기존만 찾음 0 → PRD 완료 기준 5의 비교 조건 충족. 전체 목표치는 미정
+  - HWP 정답 10문항 문서 Hit@5: 기존 30.0% · 신규(Qwen3 결합) 90.0%, 신규만 찾음 6 · 기존만 찾음 0 → PRD 완료 기준 5의 비교 조건 충족. 전체 목표치 90% 확정(2026-11-27), 측정 97.5%
   - 기존만 찾았던 q023(DPF↔매연저감장치)은 용어 사전 보완으로 해결
   - [x] 코드 분석 (2026-11-24): TF-IDF 아님 → 후기판 기본 검색(n-gram AND 필터 + Kiwi BM25S)을 기준선으로. `docs/experiments/기존검색기_분석.md`
   - 위치: `E:\안전과 SOP\SOP_ai\SOP-VSCode-handoff\`(후기판), `E:\안전과 SOP\SOP 검색 프로그램\`(초기판)
@@ -147,7 +147,7 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
 - [ ] 시각 검색(ColPali 계열) 색인 + 평가 → Q3 결정
 - [ ] 로컬 VLM으로 상위 후보 페이지 해석 [P1]
 - [ ] 사진 참조 ↔ 이미지 연결 [P1]
-- [ ] enrich: 문서 등급·태그 자동 추출, 패싯 필터 [P1]
+- [ ] enrich: 문서 등급·태그 자동 추출, 패싯 필터 [P1] — 보류(2026-11-27 사용자): DB 품질을 전반적으로 확인한 뒤 돌린다
 - [x] 유사 중복 묶음 [P1] (2026-11-26, D-25) — `satsat.index.neardup`, `cli dups`(보기·`--split`으로 풀기), index·ocr 뒤 자동 갱신
   - 실측: 문서 868개 중 163묶음(338건). 번호가 섞인 묶음 0. 평가 MRR@10 0.634 → 0.690 (Hit@5 그대로)
   - 남음: 관리 화면에서 묶음 확인·풀기 (지금은 명령줄)
