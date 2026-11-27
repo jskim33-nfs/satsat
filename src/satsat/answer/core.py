@@ -18,10 +18,12 @@ import time
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from difflib import SequenceMatcher
 
 import sqlcipher3
 
+from satsat.answer.tablecalc import CALC_TITLE_SUFFIX, table_calc  # noqa: E402
 from satsat.models.base import ChatModel, ModelError
 from satsat.search.provider import SearchHit
 
@@ -30,6 +32,8 @@ MAX_EVIDENCE = 8  # 모델에 넘길 근거 쪽 수
 MAX_PER_DOC = 3  # 한 문서가 근거를 독차지하지 않게
 EVIDENCE_CHARS = 1200  # 근거 하나의 최대 글자 수
 MAX_SENTENCES = 8
+TABLE_CALC = True  # 계산 질문에 엑셀 행 합계 근거(코드 계산)를 붙인다 — 평가로 켬·끔 비교
+RELATIVE_TIME_WORDS = ("작년", "지난해", "올해", "금년", "재작년", "내년")
 
 SYSTEM_PROMPT = """너는 문서 검색 시스템의 답변 작성기다.
 사용자가 준 [근거] 목록만 사용해 [질문]에 답한다.
@@ -123,9 +127,18 @@ def build_evidence(
     max_items: int = MAX_EVIDENCE,
     per_doc: int = MAX_PER_DOC,
     group_of: Mapping[str, str] | None = None,
+    question: str = "",
 ) -> list[Evidence]:
-    """group_of(유사 중복 묶음)가 있으면 같은 묶음의 판들은 한 문서로 센다 (같은 쪽은 한 번)."""
+    """group_of(유사 중복 묶음)가 있으면 같은 묶음의 판들은 한 문서로 센다 (같은 쪽은 한 번).
+    question이 '합계·전체' 같은 계산 질문이면 엑셀 행을 코드로 더한 근거를 맨 앞에 붙인다."""
     out: list[Evidence] = []
+    if question and TABLE_CALC:
+        titles = {h.doc_id: h.title for h in hits}
+        calc = table_calc(conn, question, [h.doc_id for h in hits], titles)
+        if calc is not None:
+            out.append(Evidence(1, calc.doc_id, calc.page_no, calc.title + CALC_TITLE_SUFFIX,
+                                calc.text()))  # fmt: skip
+            max_items += 1
     per: dict[str, int] = {}
     seen: set[tuple[str, int]] = set()
     for h in hits:
@@ -151,6 +164,10 @@ def build_messages(
     )
     blocks = [f"[{e.n}] {e.title} ({e.page_no}쪽)\n{e.text}" for e in evidence]
     user = f"[질문]\n{question.strip()}\n\n[근거]\n" + "\n\n".join(blocks)
+    if any(w in question for w in RELATIVE_TIME_WORDS):
+        # '작년·올해'를 해석할 기준 날짜 — 그런 말이 있을 때만 (늘 넣으면 다른 답의 근거 선택이
+        # 바뀌어 화재 평가 q029가 틀림, 2026-11-28)
+        user = f"[오늘] {date.today().isoformat()}\n\n" + user
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
@@ -251,7 +268,7 @@ def answer(
     pack_prompt: str = "",
     group_of: Mapping[str, str] | None = None,
 ) -> AnswerResult:
-    evidence = build_evidence(conn, hits, group_of=group_of)
+    evidence = build_evidence(conn, hits, group_of=group_of, question=question)
     return answer_from_evidence(question, evidence, chat, pack_prompt=pack_prompt)
 
 

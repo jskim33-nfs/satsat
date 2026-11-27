@@ -361,7 +361,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             hits = ctx.provider.search(
                 SearchRequest(body.q, k=ANSWER_EVIDENCE_HITS, vectors=body.mode == "hybrid")
             )
-            evidence = build_evidence(ctx.conn, hits, group_of=ctx.group_of)
+            evidence = build_evidence(ctx.conn, hits, group_of=ctx.group_of, question=body.q)
             auth.audit(ctx.conn, s.username, "answer", body.q, _ip(request))
         with ctx.gpu_lock:  # 모델 호출은 DB 잠금 밖에서 (검색·열람이 기다리지 않게)
             res = answer_from_evidence(body.q, evidence, ctx.chat, pack_prompt=ctx.answer_prompt)
