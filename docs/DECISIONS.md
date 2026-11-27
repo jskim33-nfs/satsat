@@ -222,7 +222,8 @@
 **D-30 | 2026-11-27 | 행정(재난 업무) 합성 자료용 사진: 로컬 이미지 생성 FLUX.1-schnell**
 - 목적: 행정 문서 검색 시험용 합성 자료의 행사·현장 사진 ("카페에서 단체사진" 같은 장면 기억 질문이 통하려면 진짜 같은 사진 필요). 설계: `docs/experiments/행정_합성자료_설계.md`.
 - 모델: black-forest-labs/FLUX.1-schnell (Apache-2.0). 실존 인물 없는 가상 사진. 사용자 승인(2026-11-27).
-- 설치: 샅샅 본체와 분리된 `tools/imagegen/.venv` (Python 3.11, PyTorch CUDA 12.8판, diffusers·transformers·accelerate·sentencepiece·protobuf·safetensors). 샅샅 본체 의존성은 늘지 않음. 모델 파일은 `E:\models\huggingface` (저장소·데이터 폴더 밖).
+- 설치: 샅샅 본체와 분리된 `tools/imagegen/.venv` (Python 3.11, PyTorch CUDA 12.8판, diffusers·transformers·accelerate·sentencepiece·protobuf·safetensors). 샅샅 본체 의존성은 늘지 않음. 모델 파일은 `E:\models\huggingface\hub` (`HF_HUB_CACHE`, 저장소·데이터 폴더 밖).
+- 모델이 약관 동의 후 받는 저장소라 사용자가 Hugging Face 계정으로 동의하고 읽기 토큰을 이 PC에 직접 등록(`hf auth login`, 사용자 폴더 저장). 토큰은 채팅·저장소에 두지 않음.
 - 외부 통신: 모델·라이브러리 내려받기만. 사진 생성은 이 PC 안에서. 샅샅 자료와 무관.
 - 상태: 확정
 
