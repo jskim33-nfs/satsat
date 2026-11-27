@@ -1,0 +1,7 @@
+# torch는 RTX 5090(Blackwell)용 CUDA 12.8판을 따로 설치: --index-url https://download.pytorch.org/whl/cu128
+diffusers
+transformers
+accelerate
+sentencepiece
+protobuf
+safetensors

@@ -219,6 +219,13 @@
 - 파일 감시(즉시 갱신)는 하지 않음: 새 의존성, 복사 중인 파일, 변환·GPU 작업이 검색과 겹쳐 느려짐.
 - 상태: 확정
 
+**D-30 | 2026-11-27 | 행정(재난 업무) 합성 자료용 사진: 로컬 이미지 생성 FLUX.1-schnell**
+- 목적: 행정 문서 검색 시험용 합성 자료의 행사·현장 사진 ("카페에서 단체사진" 같은 장면 기억 질문이 통하려면 진짜 같은 사진 필요). 설계: `docs/experiments/행정_합성자료_설계.md`.
+- 모델: black-forest-labs/FLUX.1-schnell (Apache-2.0). 실존 인물 없는 가상 사진. 사용자 승인(2026-11-27).
+- 설치: 샅샅 본체와 분리된 `tools/imagegen/.venv` (Python 3.11, PyTorch CUDA 12.8판, diffusers·transformers·accelerate·sentencepiece·protobuf·safetensors). 샅샅 본체 의존성은 늘지 않음. 모델 파일은 `E:\models\huggingface` (저장소·데이터 폴더 밖).
+- 외부 통신: 모델·라이브러리 내려받기만. 사진 생성은 이 PC 안에서. 샅샅 자료와 무관.
+- 상태: 확정
+
 ## 미결정
 
 | Q | 내용 | 후보 |
