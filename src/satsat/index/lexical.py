@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -145,6 +146,12 @@ def document_titles(conn: sqlcipher3.Connection) -> dict[str, str]:
     return titles
 
 
+def title_text(name: str) -> str:
+    """파일 이름 → 형태소 분석할 글. 밑줄로 이은 이름('화재사고_월별통계')은 형태소 분석기가
+    한 덩어리로 보아 '월별통계'가 '월'·'통계'로 나뉘지 않는다 → 밑줄을 띄어쓰기로."""
+    return re.sub(r"_+", " ", name)
+
+
 def load_lexical(conn: sqlcipher3.Connection, tokenizer: KoreanTokenizer) -> LexicalIndex:
     """밀린 토큰을 분석하고 살아 있는 문서로 색인을 만든다."""
     update_tokens(conn, tokenizer)
@@ -163,7 +170,8 @@ def load_lexical(conn: sqlcipher3.Connection, tokenizer: KoreanTokenizer) -> Lex
     titles = document_titles(conn)
     title_shas = list(titles)
     title_index = Bm25Index.build(
-        (i, toks) for i, toks in enumerate(tokenizer.tokenize_many(titles[s] for s in title_shas))
+        (i, toks)
+        for i, toks in enumerate(tokenizer.tokenize_many(title_text(titles[s]) for s in title_shas))
     )
     with conn:
         conn.execute(

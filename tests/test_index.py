@@ -35,6 +35,14 @@ def test_compound_pieces_bridge_spacing(tok: KoreanTokenizer) -> None:
     assert "배터리열" not in glued  # 공백을 사이에 둔 명사는 잇지 않음
 
 
+def test_underscored_file_names_split_into_words(tok: KoreanTokenizer) -> None:
+    """밑줄로 이은 파일 이름은 한 덩어리로 분석돼 낱말이 안 나뉨 → 밑줄을 띄어쓰기로."""
+    from satsat.index.lexical import title_text
+
+    assert "통계" not in tok.tokenize("합성사고_월별통계_자료")
+    assert "통계" in tok.tokenize(title_text("합성사고_월별통계_자료"))
+
+
 def test_particles_dropped_and_latin_lowercased(tok: KoreanTokenizer) -> None:
     tokens = tok.tokenize("전기적 용융흔의 단면을 관찰한다. RVR 구조")
     assert "용융흔" in tokens and "rvr" in tokens
