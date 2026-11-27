@@ -34,6 +34,18 @@ CANDIDATE_TITLES = 50
 TITLE_PAGES_PER_DOC = 3  # 파일 이름 순위에서 문서당 펼칠 쪽 수
 TITLE_WEIGHT = 1.0  # 파일 이름 순위의 RRF 가중치 (평가로 조정)
 VECTOR_WEIGHT = 1.5  # 벡터 순위의 RRF 가중치 (2026-11-27 평가로 1.0 → 1.5, D-28)
+# 폴더 이름 순위: '관련 자료 전부·다 보여줘' 같은 묶어 찾기 질의에서만 RRF에 더한다.
+# 사건 폴더 안의 사진처럼 이름·본문에 단서가 없는 파일까지 모으기 위함.
+# 늘 넣으면 화재 평가 MRR이 떨어짐 (0.800 → 0.771, D-33).
+FOLDER_WEIGHT = 1.0
+FIND_ALL_WORDS = ("전부", "모두", "다 보여", "관련 자료", "관련 파일", "관련 문서", "전체 자료")
+
+
+def wants_all(query: str) -> bool:
+    """질의가 관련 자료를 묶어 모두 찾는지."""
+    return any(w in query for w in FIND_ALL_WORDS)
+
+
 SNIPPET_CHARS = 160
 # 표기 변형을 의미 검색에 반영하는 방식 (평가로 결정, D-27): none | append(질의 뒤에 덧붙임)
 # | second(낱말을 바꾼 질의로 한 번 더 검색해 낮은 가중치로 더함)
@@ -64,6 +76,7 @@ class SearchRequest:
     image_intent: bool = True
     # 날짜가 든 질의면 문서 날짜가 맞는 순위를 더함 — 평가 'no-date-intent'로 비교
     date_intent: bool = True
+    folders: bool = True  # 폴더 이름 순위 사용 — 평가 'no-folders'로 비교
 
 
 @dataclass(frozen=True)
@@ -252,6 +265,14 @@ class LocalSearchProvider:
                 title_rank.extend((t.sha256, p) for p in pages[:TITLE_PAGES_PER_DOC])
             rankings.append(title_rank)
             weights.append(TITLE_WEIGHT)
+            if req.folders and FOLDER_WEIGHT > 0 and wants_all(req.query):
+                folder_rank: list[tuple[str, int]] = []
+                for t in self.lexical.search_folders(q.weights, CANDIDATE_TITLES, shas):
+                    pages = doc_pages.get(t.sha256) or [1]
+                    folder_rank.extend((t.sha256, p) for p in pages[:TITLE_PAGES_PER_DOC])
+                if folder_rank:
+                    rankings.append(folder_rank)
+                    weights.append(FOLDER_WEIGHT)
 
         if req.image_intent and self.image_docs and wants_image(req.query):
             images = [key for key, _ in rrf(rankings, weights=weights) if key[0] in self.image_docs]

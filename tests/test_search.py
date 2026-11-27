@@ -19,7 +19,7 @@ from satsat.search import (
     SearchRequest,
     rrf,
 )
-from satsat.search.provider import wants_image
+from satsat.search.provider import wants_all, wants_image
 from satsat.security.keys import InMemoryKeyProvider
 from satsat.store.storage import Storage
 
@@ -178,6 +178,32 @@ def test_image_intent_lifts_image_files_only_for_photo_queries(provider) -> None
         ]
     finally:
         provider.image_docs = set()
+
+
+def test_wants_all_words() -> None:
+    assert wants_all("하늬강 범람 관련 자료 전부") and wants_all("대설 때 만든 문서 다 보여줘")
+    assert not wants_all("하늬강 범람 이재민 몇 명")
+
+
+def test_folder_names_find_files_only_for_find_all_queries(tmp_path: Path, tok) -> None:
+    """폴더 이름에만 단서가 있는 파일: '전부' 질의에서만 폴더 이름으로 올라온다."""
+    if FONT_PATH is None:
+        pytest.skip("한글 글꼴 없음")
+    src = tmp_path / "원본"
+    (src / "정보보호 감사 2024" / "첨부").mkdir(parents=True)
+    make_text_pdf(src / "정보보호 감사 2024" / "감사 결과.pdf", [[(10, "정보보호 감사 결과 요약")]])
+    make_text_pdf(src / "정보보호 감사 2024" / "첨부" / "scan_0001.pdf", [[(10, "서명 날인")]])
+    make_text_pdf(src / "회의록.pdf", [[(10, "다음 회의 일정")]])
+    storage = Storage(tmp_path / "data", _KEY, require_encrypted_workdir=False)
+    conn = storage.connect()
+    sync(conn, (src,))
+    assert process_pending(conn, make_handler(storage, conn, tokenizer=tok)).failed == 0
+    p = LocalSearchProvider(conn, load_lexical(conn, tok), GLOSSARY)
+    all_titles = {h.title for h in p.search(SearchRequest("정보보호 감사 관련 자료 전부", k=10))}
+    assert "scan_0001" in all_titles  # 이름·본문에 없어도 폴더 이름으로
+    off = {h.title for h in p.search(SearchRequest("정보보호 감사 관련 자료 전부", folders=False))}
+    assert "scan_0001" not in off
+    conn.close()
 
 
 def test_results_are_pages_unique_and_ranked(provider) -> None:

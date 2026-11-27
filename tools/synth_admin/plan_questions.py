@@ -103,3 +103,71 @@ def full_questions(root: str, specs: list[dict], facts: dict) -> list[dict]:
         out.append({"id": f"a{n:03d}", "question": text, "type": "unspecified" if docs else "no_answer",
                     "answers": [{"doc": d, "pages": []} for d in docs]})  # fmt: skip
     return out
+
+
+def hard_questions(root: str, specs: list[dict], facts: dict) -> list[dict]:
+    """실무 난도 질문 (a101~): 합산·전부 찾기·판 구분·다른 말로 묻기·사람·표 칸 (2026-11-28)."""
+    path = {s["id"]: f"{root}\\{s['path'].replace('/', chr(92))}" for s in specs}
+    f = facts
+    r23, r24 = f["routine-2023"], f["routine-2024"]
+    qs: list[tuple[str, str, list[str]]] = []
+
+    def add(qtype: str, text: str, *ids: str) -> None:
+        qs.append((qtype, text, [path[i] for i in ids if i in path]))
+
+    def group(key: str) -> list[str]:
+        return [s["id"] for s in specs if s.get("group") == key]
+
+    def trio(key: str) -> tuple[str, str, str]:
+        return f[key]["report-최종보"], f[key]["damage"], f[key]["press"]
+
+    # 합산·표 값 (엑셀 합계 행·요약 시트·여러 줄 머리글)
+    add("aggregate", "작년 한 해 재난문자 전체 몇 건 보냈어?", "routine-2025-smsstat-xlsx")
+    add("aggregate", "2023년 태풍 도래솔 때 이재민 전체 몇 명이었지?", *trio("2023-typhoon"))
+    add("aggregate", "하늬강 범람 때 재난지원금 산정에서 반파 세대 합계", f["2025-flood"]["aid"])
+    add("aggregate", "2024년 안전점검에서 C등급이랑 D등급 합쳐서 몇 개야?", r24["inspect"])
+    add("aggregate", "2025년 예산 집행 내역에서 훈련 운영 사업 집행액", "routine-2025-budget-xlsx")
+
+    # 관련 자료 전부 (인수인계·묶어 보기)
+    add("find_all", "하늬강 범람 극한호우 관련 자료 전부", *group("2025-flood"))
+    add("find_all", "2023년 새솔도 대설 한파 때 만든 문서 다 보여줘", *group("2023-snow"))
+    add("find_all", "축제 인파 밀집 특별대책 관련 자료 전부", *group("2026-crowd"))
+    add("find_all", "타운홀 미팅 관련 파일 전부", *group("2025-townhall"))
+    add("find_all", "복구지원팀이 만든 피해 복구계획들 전부",
+        *[f[k]["recovery"] for k in f if "recovery_total" in f[k]])  # fmt: skip
+
+    # 여러 판 중 특정 판
+    add("version", "태풍 도래솔 상황보고 2보", f["2023-typhoon"]["report-2보"])
+    add("version", "한빛도 동시다발 산불 첫 보고(1보)", f["2025-fire"]["report-1보"])
+    add("version", "2023년에 나온 풍수해 위기관리 매뉴얼", "manual-제3판")
+    add("version", "2025년 3분기 재난물자 비축 현황", "routine-2025-stock-q3")
+    add("version", "2024년 대피소 지정 현황 엑셀", r24["shelter"])
+
+    # 다른 말로 묻기 (자료의 낱말을 모름)
+    add(
+        "no_term",
+        "물난리 때 지하차도 들어가지 말라고 보낸 문자",
+        f["2023-flood"]["sms"],
+        f["2025-flood"]["sms"],
+    )
+    add("no_term", "공장에서 독한 가스 샜을 때 창문 닫으라고 보낸 문자", f["2025-chem"]["sms"])
+    add("no_term", "눈 많이 와서 길 끊긴 마을이 몇 곳이었지?", *trio("2023-snow"))
+    # (범위 없이 물으면 실제 공개 보도자료의 폭염·지진 자료도 정답이 됨 → 사건 범위를 붙임)
+    # 회의자료(중간 집계 숫자 카드)도 답이 됨 — D-21 보충 (2026-11-28 검색 결과로 확인)
+    add("no_term", "2024년 여름 더위 먹어서 병원 간 사람이 몇 명이었지?", *trio("2024-heat"),
+        f["2024-heat"]["hq"])  # fmt: skip
+    add("no_term", "솔뫼군 땅 흔들렸을 때 건물 점검 몇 군데 했지?", *trio("2024-quake"))
+
+    # 사람·표 칸
+    by_han = [s["id"] for s in specs if "한지우" in s.get("byline", "")]
+    add("unspecified", "한지우 주무관이 작성한 문서들", *by_han)
+    for s in specs:
+        if s["id"] == "2024-quake-log-xlsx":
+            hit = next((r for r in s["sheets"][0]["rows"] if "엘리베이터 갇힘" in r[2]), None)
+            if hit:
+                add("excel", f"지진 때 {hit[2].split()[0]}에서 엘리베이터 갇힘 신고 들어온 기록",
+                    s["id"])  # fmt: skip
+    add("excel", f"2023년 대피소 지정 현황에서 {r23['shelter_row'][2]} 주소", r23["shelter"])
+
+    return [{"id": f"a{n:03d}", "question": t, "type": qt, "answers": [{"doc": d, "pages": []} for d in docs]}
+            for n, (qt, t, docs) in enumerate(qs, start=101)]  # fmt: skip

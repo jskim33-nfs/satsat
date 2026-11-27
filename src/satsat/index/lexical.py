@@ -104,6 +104,21 @@ class LexicalIndex:
     chunk_meta: dict[int, tuple[str, int]]  # chunk_id → (sha256, page_no)
     title_shas: list[str]
     chunks_by_sha: dict[str, list[int]] = field(default_factory=dict)
+    # 폴더 이름 색인 (title_shas와 같은 순서) — 단서 없는 파일(사진)을 사건 폴더로 찾기
+    folders: Bm25Index | None = None
+
+    def search_folders(
+        self, query: Mapping[str, float] | Sequence[str], k: int = 100, shas: set[str] | None = None
+    ) -> list[TitleHit]:
+        if self.folders is None:
+            return []
+        allowed = None
+        if shas is not None:
+            allowed = {i for i, s in enumerate(self.title_shas) if s in shas}
+        return [
+            TitleHit(self.title_shas[h.key], h.score)
+            for h in self.folders.search(query, k, allowed)
+        ]
 
     def query_tokens(self, text: str) -> list[str]:
         return self.tokenizer.tokenize(text)
@@ -146,6 +161,16 @@ def document_titles(conn: sqlcipher3.Connection) -> dict[str, str]:
     return titles
 
 
+def document_folders(conn: sqlcipher3.Connection) -> dict[str, str]:
+    """내용 해시 → 원본 폴더 안의 상위 폴더 이름들 (대표 파일 기준, 원본 폴더 자체는 빼고)."""
+    folders: dict[str, str] = {}
+    for sha, rel in conn.execute(
+        "SELECT sha256, rel_path FROM files WHERE status='done' ORDER BY id"
+    ):
+        folders.setdefault(sha, " ".join(PurePath(rel).parent.parts))
+    return folders
+
+
 def title_text(name: str) -> str:
     """파일 이름 → 형태소 분석할 글. 밑줄로 이은 이름('화재사고_월별통계')은 형태소 분석기가
     한 덩어리로 보아 '월별통계'가 '월'·'통계'로 나뉘지 않는다 → 밑줄을 띄어쓰기로."""
@@ -173,9 +198,16 @@ def load_lexical(conn: sqlcipher3.Connection, tokenizer: KoreanTokenizer) -> Lex
         (i, toks)
         for i, toks in enumerate(tokenizer.tokenize_many(title_text(titles[s]) for s in title_shas))
     )
+    folders = document_folders(conn)
+    folder_index = Bm25Index.build(
+        (i, toks)
+        for i, toks in enumerate(
+            tokenizer.tokenize_many(title_text(folders.get(s, "")) for s in title_shas)
+        )
+    )
     with conn:
         conn.execute(
             "INSERT OR REPLACE INTO index_info VALUES (?,?,?,?,?)",
             (INDEX_TYPE, "kiwi", tokenizer.version, time.time(), len(by_sha)),
         )
-    return LexicalIndex(tokenizer, chunks, title_index, meta, title_shas, by_sha)
+    return LexicalIndex(tokenizer, chunks, title_index, meta, title_shas, by_sha, folder_index)

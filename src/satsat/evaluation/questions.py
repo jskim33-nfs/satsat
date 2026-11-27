@@ -25,6 +25,8 @@ from satsat.evaluation.xlsx import read_sheet
 QUESTION_TYPES = (
     "exact_term", "no_term", "visual", "scanned", "image_text_link", "excel", "recall",
     "no_answer", "unspecified",
+    # 실무 난도 질문 (2026-11-28): 표 값을 더해야 하는 질문 · 관련 자료 전부 · 여러 판 중 특정 판
+    "aggregate", "find_all", "version",
 )  # fmt: skip
 UNSPECIFIED = "unspecified"  # 유형은 선택 — 비우면 이것(정답도 비면 no_answer)
 SHEET_NAME = "질문"

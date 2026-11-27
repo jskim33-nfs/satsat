@@ -41,6 +41,7 @@ class QuestionScore:
     page_recall5: float | None
     mrr10: float
     first_doc_rank: int | None  # 첫 정답 문서 순위 (상위 100쪽 안에서), 없으면 None
+    doc_recall20: float = 0.0  # '전부 찾기'(정답 10건 이상) 질문용 — 상위 20문서 재현율
 
 
 def score_question(
@@ -67,6 +68,7 @@ def score_question(
         page_recall5=recall_at(pages, answer_pages, 5) if answer_pages else None,
         mrr10=mrr_at(docs, answer_docs, 10),
         first_doc_rank=first,
+        doc_recall20=recall_at(docs, answer_docs, 20),
     )
 
 
@@ -79,6 +81,7 @@ class Summary:
     page_recall5: float | None
     page_n: int
     mrr10: float
+    doc_recall20: float = 0.0
 
 
 def _mean(values: list[float]) -> float:
@@ -102,5 +105,6 @@ def summarize(scores: Iterable[QuestionScore]) -> dict[str, Summary]:
             page_recall5=_mean([s.page_recall5 or 0.0 for s in paged]) if paged else None,
             page_n=len(paged),
             mrr10=_mean([s.mrr10 for s in items]),
+            doc_recall20=_mean([s.doc_recall20 for s in items]),
         )
     return out
