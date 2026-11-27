@@ -1,0 +1,11 @@
+# 행정(재난 업무) 시험용 팩 — 합성 자료 검색 시험 (docs/experiments/행정_합성자료_설계.md)
+# 기준선 측정을 위해 처음에는 용어 사전·문서 번호 규칙 없이 엔진 기본 기능만 쓴다.
+name: disaster-admin
+version: 0.1.0
+title: 재난 행정 (합성 시험)
+description: 가상 부서 재난상황관리과의 보고·공문·엑셀·행사 문서 (합성) + 공개 문서
+sources: []
+eval: eval/questions.jsonl
+examples:
+  - 카페에서 단체사진 찍었던 차담회 언제였지?
+  - 산불 때 보낸 재난문자 문구

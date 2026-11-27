@@ -1,0 +1,9 @@
+# 문서 등급: 위에 있을수록 근거 신뢰도가 높다. id는 영소문자·숫자·밑줄.
+grades:
+  - id: official
+    label: 공식 문서
+  - id: internal
+    label: 내부 문서
+  - id: other
+    label: 기타
+default: other

@@ -42,6 +42,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 [tool.ruff.lint.per-file-ignores]
 # 실험·운영 스크립트: HTML 템플릿·사용법 문자열이 길다
 "scripts/*" = ["E501"]
+# 합성 자료 생성기: 가상 세계·문서 사양 데이터(한국어 문장·사실 표)가 길다
+"tools/synth_admin/*" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
