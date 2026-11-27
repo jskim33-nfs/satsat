@@ -360,3 +360,127 @@ terms:
     synonyms: [매커니즘, 메카니즘, 매카니즘, 기전]
     en: [mechanism]
     category: 기본 낱말
+
+  # ───────── 표기 변형 (cli variants 후보, 사용자 검토 2026-11-27) ─────────
+  # 대표 표기는 사용자가 고른 것. 검색에서는 대표·동의어가 같은 무게라 어느 쪽으로 물어도 같다.
+  - canonical: 커넥터
+    synonyms: [커낵터]
+    en: [connector]
+    category: 표기 변형
+
+  - canonical: 벨로우즈
+    synonyms: [밸로우즈, 벨로스, 밸로스, 벨로즈]
+    en: [bellows]
+    category: 표기 변형
+    note: 주름관. '벨로스'는 자료에서 벨로우즈·bellows와 같은 문서에만 나옴 (2026-11-27 확인)
+
+  - canonical: 캡처
+    synonyms: [캡쳐]
+    en: [capture]
+    category: 표기 변형
+
+  - canonical: 캘리퍼스
+    synonyms: [켈리퍼스]
+    en: [caliper, calipers]
+    category: 표기 변형
+    note: 외래어 표기법상 '캘리퍼스'
+
+  - canonical: 버니어 캘리퍼스
+    synonyms: [버니어켈리퍼스, 버니어 켈리퍼스]
+    en: [vernier caliper, vernier calipers]
+    category: 표기 변형
+    related: [캘리퍼스]
+
+  - canonical: 브러시
+    synonyms: [브러쉬]
+    en: [brush]
+    category: 표기 변형
+
+  - canonical: 액추에이터
+    synonyms: [액츄에이터]
+    en: [actuator]
+    category: 표기 변형
+
+  - canonical: 멀티비전
+    synonyms: [멀티비젼]
+    category: 표기 변형
+
+  - canonical: 대시보드
+    synonyms: [대쉬보드]
+    en: [dashboard]
+    category: 표기 변형
+
+  - canonical: 내비게이션
+    synonyms: [네비게이션]
+    en: [navigation]
+    category: 표기 변형
+
+  - canonical: 싸이클
+    synonyms: [사이클]
+    en: [cycle]
+    category: 표기 변형
+
+  - canonical: 마그네슘
+    synonyms: [마그네숨]
+    en: [magnesium]
+    category: 표기 변형
+    note: 마그네숨은 오타
+
+  - canonical: 오일팬
+    synonyms: [오일펜]
+    en: [oil pan]
+    category: 표기 변형
+
+  - canonical: 플래쉬
+    synonyms: [플레쉬, 플래시]
+    en: [flash]
+    category: 표기 변형
+    note: 스플래시·플래시오버는 별도 용어 (긴 표기 우선)
+
+  - canonical: 터보차저
+    synonyms: [터보차져]
+    en: [turbocharger]
+    category: 표기 변형
+
+  - canonical: 배제
+    synonyms: [베제]
+    category: 표기 변형
+    note: 베제는 오타
+
+  - canonical: 씽크대
+    synonyms: [싱크대]
+    en: [sink]
+    category: 표기 변형
+
+  - canonical: 매캐
+    synonyms: [매케]
+    category: 표기 변형
+    note: 표준어는 '매캐하다'
+
+  - canonical: 가스챔버
+    synonyms: [가스쳄버, 가스 챔버]
+    en: [gas chamber]
+    category: 표기 변형
+
+  - canonical: 시프트
+    synonyms: [쉬프트]
+    en: [shift]
+    category: 표기 변형
+
+  - canonical: 캐리어
+    synonyms: [케리어]
+    en: [carrier]
+    category: 표기 변형
+
+  # 차량 모델명 (부르기 나름)
+  - canonical: 쏘나타
+    synonyms: [소나타]
+    category: 차량 모델
+
+  - canonical: 그랜저
+    synonyms: [그랜져]
+    category: 차량 모델
+
+  - canonical: 싼타페
+    synonyms: [산타페]
+    category: 차량 모델

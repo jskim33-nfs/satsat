@@ -55,6 +55,7 @@ def test_configured_pack_from_settings(tmp_path: Path) -> None:
 _GENERAL_WORDS = {
     "어댑터",  # 엔진: 모델 어댑터 계층 / 팩: 충전 어댑터 제품
     "파이프",  # 엔진: 처리 파이프라인 / 팩: 배관(pipe)
+    "커넥터",  # 엔진: 외부 소스 커넥터 / 팩: 전기 커넥터(표기 변형 커낵터)
 }
 
 

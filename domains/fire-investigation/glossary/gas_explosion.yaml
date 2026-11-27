@@ -107,7 +107,7 @@ terms:
     related: [부탄캔, 파열방지 안전장치]
 
   - canonical: 플래시오버
-    synonyms: [전실화재, 순발연소]
+    synonyms: [전실화재, 순발연소, 플래쉬오버]
     en: [flashover]
     abbr: []
     category: 화재현상
