@@ -41,6 +41,7 @@ class SearchRequest:
     expand: bool = True  # 용어 사전 확장
     lexical: bool = True  # 키워드(BM25) 순위 사용
     vectors: bool = True  # 벡터 순위 사용 (벡터 색인이 있을 때)
+    exclude_chunk_types: tuple[str, ...] = ()  # 이 종류의 청크는 순위에서 뺀다 (예: AI 그림 설명)
 
 
 @dataclass(frozen=True)
@@ -128,10 +129,23 @@ class LocalSearchProvider:
         page_chunks: dict[tuple[str, int], list[int]] = {}
         doc_pages: dict[str, list[int]] = {}
 
+        excluded: set[int] = set()
+        if req.exclude_chunk_types:
+            excluded = {
+                r[0]
+                for r in self.conn.execute(
+                    "SELECT id FROM chunks WHERE chunk_type IN "
+                    f"({','.join('?' * len(req.exclude_chunk_types))})",
+                    req.exclude_chunk_types,
+                )
+            }
+
         def pages_of(hits: list[ChunkHit]) -> list[tuple[str, int]]:
             """청크 순위 → 쪽 순위 (쪽의 순위 = 그 쪽에서 가장 잘 맞은 청크의 순위)."""
             ranking: list[tuple[str, int]] = []
             for h in hits:
+                if h.chunk_id in excluded:
+                    continue
                 key = (h.sha256, h.page_no)
                 if key not in ranking:
                     ranking.append(key)

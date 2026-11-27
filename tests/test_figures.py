@@ -82,6 +82,27 @@ def test_describe_then_resume_and_restore(env) -> None:
     assert [t for _, _, t in _figs(conn)] == [DESC]
 
 
+def test_search_can_exclude_figure_chunks(env) -> None:
+    """그림 설명으로만 찾히는 쪽은 exclude_chunk_types로 빼면 안 나온다 (평가 no-figures 구성)."""
+    from satsat.domain.models import Glossary
+    from satsat.index import KoreanTokenizer, load_lexical
+    from satsat.index.lexical import update_tokens
+    from satsat.search import LocalSearchProvider
+    from satsat.search.provider import SearchRequest
+
+    storage, conn = env
+    describe_pages(storage, conn, FakeVlm([DESC]), limit=1)
+    tok = KoreanTokenizer()
+    update_tokens(conn, tok)
+    provider = LocalSearchProvider(conn, load_lexical(conn, tok), Glossary([]))
+    req = SearchRequest("그을린 전선 피복", k=5, vectors=False)
+    assert provider.search(req)[0].snippet_source == CHUNK_TYPE
+    no_fig = SearchRequest(
+        "그을린 전선 피복", k=5, vectors=False, exclude_chunk_types=(CHUNK_TYPE,)
+    )
+    assert provider.search(no_fig) == []
+
+
 def test_group_members_and_external_model(env) -> None:
     storage, conn = env
     a, b = [r[0] for r in conn.execute(

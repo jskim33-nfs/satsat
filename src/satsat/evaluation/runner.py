@@ -25,6 +25,8 @@ CONFIGS: dict[str, dict] = {
     "bm25+dict": {"expand": True, "vectors": False},
     "vector": {"lexical": False, "vectors": True},
     "default": {"expand": True, "vectors": True},  # 키워드 + 사전 + 벡터 (RRF)
+    # 그림 설명(AI) 청크를 순위에서 뺀 것 — 그림 설명 효과 비교용 (같은 색인, 후보에서만 제외)
+    "no-figures": {"expand": True, "vectors": True, "exclude_chunk_types": ("figure",)},
 }
 
 
