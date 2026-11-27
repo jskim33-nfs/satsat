@@ -21,6 +21,16 @@ async function initHeader() {
     ? "외부 AI 모델이 켜져 있습니다. 허용된 자료만 외부로 보낼 수 있습니다."
     : "검색·답변·판독을 모두 이 PC 안의 모델로 처리합니다. 질문과 자료가 밖으로 나가지 않습니다.";
   ext.classList.toggle("warn", me.external_models_enabled);
+  // 관리자에게만 관리 화면 링크 (서버도 관리자만 허용)
+  const user = document.getElementById("user");
+  if (me.is_admin && !document.getElementById("admin-link") && location.pathname !== "/admin") {
+    const a = document.createElement("a");
+    a.id = "admin-link";
+    a.href = "/admin";
+    a.className = "link";
+    a.textContent = "관리";
+    user.after(a);
+  }
   document.getElementById("logout").addEventListener("click", async () => {
     await api("/api/logout", { method: "POST", headers: { "X-Satsat": "1" } });
     location.href = "/login";

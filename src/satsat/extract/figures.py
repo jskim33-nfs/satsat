@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import io
+import json
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -52,6 +53,11 @@ CREATE TABLE IF NOT EXISTS page_figs (
     text        TEXT NOT NULL,      -- 빈 문자열이면 설명할 그림 없음
     created_at  REAL NOT NULL,
     PRIMARY KEY (sha256, page_no)
+);
+CREATE TABLE IF NOT EXISTS fig_scans (   -- 문서별 그림 있는 쪽 (한 번 계산하면 다시 안 함)
+    sha256      TEXT PRIMARY KEY,
+    job_version INTEGER NOT NULL,
+    pages       TEXT NOT NULL            -- JSON 쪽 번호 목록
 );
 """
 
@@ -97,6 +103,12 @@ def _targets(
     storage: Storage, conn: sqlcipher3.Connection, group_of: Mapping[str, str], sha: str | None
 ) -> list[tuple[str, list[int]]]:
     done = {(s, p) for s, p in conn.execute("SELECT sha256, page_no FROM page_figs")}
+    scanned = {
+        s: json.loads(p)
+        for s, p in conn.execute(
+            "SELECT sha256, pages FROM fig_scans WHERE job_version=?", (FIGJOB_VERSION,)
+        )
+    }
     rows = conn.execute(
         "SELECT r.sha256, r.pdf_id, r.page_count FROM renditions r WHERE r.sha256 IN "
         "(SELECT sha256 FROM files WHERE status='done') ORDER BY r.sha256"
@@ -105,7 +117,9 @@ def _targets(
     for s, pdf_id, count in rows:
         if (sha and s != sha) or group_of.get(s, s) != s:  # 묶음은 대표만
             continue
-        if pdf_id is None:
+        if s in scanned:  # 그림 면적 계산은 문서마다 한 번 (내용 해시가 같으면 결과도 같다)
+            pages = scanned[s]
+        elif pdf_id is None:
             pages = list(range(1, (count or 0) + 1))  # 이미지 파일
         else:
             pdf = pdfium.PdfDocument(storage.blobs.get(pdf_id))
@@ -113,6 +127,12 @@ def _targets(
                 pages = figure_pages(pdf)
             finally:
                 pdf.close()
+        if s not in scanned:
+            with conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO fig_scans(sha256, job_version, pages) VALUES (?,?,?)",
+                    (s, FIGJOB_VERSION, json.dumps(pages)),
+                )
         todo = [p for p in pages if (s, p) not in done]
         if todo:
             out.append((s, todo))

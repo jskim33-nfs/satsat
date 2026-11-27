@@ -434,6 +434,45 @@ def cmd_user(st: Storage, args: argparse.Namespace) -> None:
         conn.close()
 
 
+def cmd_update(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
+    """자료 갱신 한 번 (D-29): 변환·추출 → OCR → 그림 설명 → 임베딩. 바뀐 것만 처리한다.
+
+    매일 밤 작업 스케줄러와 관리 화면 '지금 갱신' 버튼이 이 명령을 부른다. 다른 갱신이 실행 중이면
+    시작하지 않는다. 진행은 암호화 DB(update_runs)에 단계·숫자만 기록하고, 웹 서버가 끝난 갱신을
+    보고 색인을 다시 읽는다."""
+    import dataclasses
+
+    from satsat import updates
+
+    conn = st.connect()
+    run_id = updates.start(conn, args.trigger)
+    if run_id is None:
+        conn.close()
+        print("다른 갱신이 실행 중입니다. 끝난 뒤 다시 시도하세요.", flush=True)
+        return
+    if not settings.source_dirs:  # 웹 서버에서 부른 경우 등: 이미 색인한 원본 폴더 그대로
+        roots = [Path(r[0]) for r in conn.execute("SELECT DISTINCT source_root FROM files")]
+        settings = dataclasses.replace(settings, source_dirs=tuple(roots))
+    key = settings.embedder
+    steps: list[updates.Step] = [("index", lambda: cmd_index(st, settings))]
+    steps.append(("ocr", lambda: cmd_ocr(st, settings, argparse.Namespace(
+        model=args.ocr_model, no_check=False, limit=None))))  # fmt: skip
+    if not args.no_figures:
+        steps.append(("figures", lambda: cmd_figures(st, settings, argparse.Namespace(
+            model=args.figure_model, limit=None))))  # fmt: skip
+    if key:
+        steps.append(("embed", lambda: cmd_embed(st, key)))
+    else:
+        print("임베딩 키(SATSAT_EMBEDDER 또는 --embedder)가 없어 의미 검색 색인은 건너뜁니다.")
+    start = time.perf_counter()
+    ok = updates.run_steps(conn, run_id, steps)
+    print(
+        f"갱신 {'완료' if ok else '일부 실패'} · 경과 {_fmt_secs(time.perf_counter() - start)}",
+        flush=True,
+    )
+    conn.close()
+
+
 def cmd_serve(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
     import ipaddress
 
@@ -447,8 +486,12 @@ def cmd_serve(st: Storage, settings: Settings, args: argparse.Namespace) -> None
         loopback = args.host == "localhost"
     if not loopback and not (args.ssl_certfile and args.ssl_keyfile):
         sys.exit("이 PC 밖으로 열려면 HTTPS 인증서(--ssl-certfile, --ssl-keyfile)가 필요합니다.")
+    from satsat.web.app import start_index_watcher
+
     print("색인을 불러오는 중…", flush=True)
-    app = create_app(build_context(settings, st))
+    ctx = build_context(settings, st)
+    app = create_app(ctx)
+    start_index_watcher(ctx)  # 갱신(매일 밤·관리 화면 버튼)이 끝나면 색인을 다시 읽음
     uvicorn.run(
         app,
         host=args.host,
@@ -461,6 +504,11 @@ def cmd_serve(st: Storage, settings: Settings, args: argparse.Namespace) -> None
 
 
 def main(argv: list[str] | None = None) -> None:
+    # 창 없이(pythonw, 작업 스케줄러) 실행되면 출력 대상이 없다 → 버림 (진행 기록은 DB에)
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     ap = argparse.ArgumentParser(description="샅샅 운영 명령")
     ap.add_argument("--data-dir", type=Path)
     ap.add_argument("--source", type=Path, action="append", help="원본 폴더 (여러 번 지정 가능)")
@@ -490,6 +538,13 @@ def main(argv: list[str] | None = None) -> None:
     vp = sub.add_parser("variants", help="표기 변형 사전 후보 (리프레쉬/리프레시 등)")
     vp.add_argument("--min-count", type=int, default=2, help="두 표기 모두 이 횟수 이상 나온 짝만")
     vp.add_argument("--limit", type=int, default=100)
+    up = sub.add_parser("update", help="자료 갱신 한 번: 변환·추출 → OCR → 그림 설명 → 임베딩")
+    up.add_argument("--trigger", default="manual", choices=("manual", "schedule", "button"))
+    up.add_argument("--embedder", help="의미 검색 임베딩 키 (기본: SATSAT_EMBEDDER)")
+    up.add_argument("--pack", help="도메인 팩 (기본: SATSAT_DOMAIN_PACK)")
+    up.add_argument("--ocr-model", default=DEFAULT_OCR_MODEL)
+    up.add_argument("--figure-model", default="gemma4:31b")
+    up.add_argument("--no-figures", action="store_true", help="그림 설명 단계 건너뜀")
     sv = sub.add_parser("serve", help="웹 서비스")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
@@ -515,6 +570,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_dups(st, settings, args)
     elif args.cmd == "variants":
         cmd_variants(st, settings, args)
+    elif args.cmd == "update":
+        cmd_update(st, settings, args)
     elif args.cmd == "serve":
         cmd_serve(st, settings, args)
     else:

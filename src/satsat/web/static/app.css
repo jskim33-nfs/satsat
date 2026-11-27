@@ -224,3 +224,37 @@ body.view-page .view-bar { position: static; }
   .page-scroll { min-height: 70vh; }
   .text-pane { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+/* ───────── 관리 화면 ───────── */
+.admin { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 16px; }
+.admin h1 { font-size: 20px; margin: 4px 0 0; }
+.admin .panel { padding: 16px 18px; }
+.admin h2 { font-size: 15px; margin: 0 0 8px; }
+.admin .muted { color: var(--muted); font-size: 13px; margin: 0 0 4px; }
+.admin-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
+.admin-head .btn { padding: 9px 18px; font-weight: 700; }
+.admin-head .btn:disabled { opacity: .5; cursor: default; }
+.admin-msg { margin: 12px 0 10px; font-size: 14px; }
+.stages { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0; padding: 0; }
+.stage { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; display: grid; gap: 2px; background: #fff; }
+.stage .name { font-weight: 700; font-size: 13px; }
+.stage .note { font-size: 12px; color: var(--muted); }
+.stage.ok { border-color: var(--ok); }
+.stage.ok .note { color: var(--ok); }
+.stage.fail { border-color: var(--warn); background: var(--warn-soft); }
+.stage.fail .note { color: var(--warn); }
+.stage.now { border-color: var(--action); background: var(--action-soft); }
+.stage.now .note { color: var(--action); font-weight: 700; }
+.admin-stats { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
+.admin-stats dt { color: var(--muted); }
+.admin-stats dd { margin: 0; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.admin-table th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 8px; }
+.admin-table td { border-bottom: 1px solid var(--line-soft); padding: 7px 8px; vertical-align: top; }
+.admin-table .result.done { color: var(--ok); font-weight: 700; }
+.admin-table .result.failed { color: var(--warn); font-weight: 700; }
+.admin-table .result.running { color: var(--action); font-weight: 700; }
+@media (max-width: 700px) {
+  .admin-head { flex-direction: column; }
+  .stages { grid-template-columns: repeat(2, 1fr); }
+}

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,6 +39,7 @@ def _parse_bool(name: str, raw: str) -> bool:
 DEFAULT_ANSWER_MODEL = (
     "ollama:gemma4:31b"  # 로컬 (외부 모델은 external_models_enabled가 켜져야 생성됨)
 )
+DEFAULT_UPDATE_TIME = "02:00"  # 매일 자동 갱신 시각 (D-29)
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,8 @@ class Settings:
     domains_dir: Path = REPO_ROOT / "domains"
     embedder: str = ""  # 벡터 검색에 쓸 임베딩 키 (비우면 키워드 검색만)
     answer_model: str = DEFAULT_ANSWER_MODEL  # 답변 모델 "<제공자>:<모델>", "off"면 답변 끔
+    # 매일 자동 갱신 시각 (작업 스케줄러 등록 스크립트와 같은 값, 관리 화면 표시용). D-29
+    update_time: str = DEFAULT_UPDATE_TIME
 
     def __post_init__(self) -> None:
         data_dir = self.data_dir.resolve()
@@ -63,6 +67,8 @@ class Settings:
                 raise ConfigError("데이터 폴더와 원본 폴더는 서로 겹칠 수 없습니다.")
         if not self.domain_pack or any(c in self.domain_pack for c in r"/\.:"):
             raise ConfigError("도메인 팩 이름이 올바르지 않습니다.")
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", self.update_time):
+            raise ConfigError("자동 갱신 시각은 HH:MM 형식이어야 합니다 (예: 02:00).")
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -87,4 +93,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         domains_dir=Path(env.get("SATSAT_DOMAINS_DIR") or REPO_ROOT / "domains"),
         embedder=env.get("SATSAT_EMBEDDER", "").strip(),
         answer_model=env.get("SATSAT_ANSWER_MODEL", "").strip() or DEFAULT_ANSWER_MODEL,
+        update_time=env.get("SATSAT_UPDATE_TIME", "").strip() or DEFAULT_UPDATE_TIME,
     )

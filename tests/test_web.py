@@ -96,10 +96,44 @@ def test_every_route_requires_login(client, ctx) -> None:
 
 def test_static_has_no_data(client) -> None:
     names = {p.name for p in STATIC_DIR.iterdir()}
-    assert names <= {"login.html", "index.html", "view.html", "app.css", "common.js",
-                     "login.js", "search.js", "view.js", "logo.svg"}  # fmt: skip
+    assert names <= {"login.html", "index.html", "view.html", "admin.html", "app.css",
+                     "common.js", "login.js", "search.js", "view.js", "admin.js",
+                     "logo.svg"}  # fmt: skip
     for p in STATIC_DIR.glob("*.js"):
         assert "innerHTML" not in p.read_text(encoding="utf-8")  # XSS 방지: textContent만
+
+
+def test_admin_update_button_and_reload(client, ctx) -> None:
+    """관리 화면 '지금 갱신': 관리자만, 실행 중이면 409, 끝난 갱신이 생기면 색인을 다시 읽음."""
+    from satsat import updates
+    from satsat.web.app import reload_if_updated
+
+    launched: list[int] = []
+    loaded: list[int] = []
+    ctx.update_launcher = lambda c: launched.append(1)
+    ctx.index_loader = lambda c: loaded.append(1)
+    _login(client)
+    assert client.get("/admin").status_code == 403  # 일반 계정
+    assert client.post("/api/admin/update", headers=H).status_code == 403
+    assert client.get("/api/admin/update").status_code == 403
+    client.post("/api/logout", headers=H)
+    _login(client, "admin", ADMIN_PW)
+    assert client.get("/admin").status_code == 200
+    st = client.get("/api/admin/update").json()
+    assert st["running"] is None and st["recent"] == [] and st["schedule"] == "02:00"
+    assert client.post("/api/admin/update", headers=H).status_code == 202 and launched == [1]
+
+    run_id = updates.start(ctx.conn, "button")  # 실행 중인 갱신이 있으면 새로 시작 안 함
+    assert client.post("/api/admin/update", headers=H).status_code == 409 and launched == [1]
+    st = client.get("/api/admin/update").json()
+    assert st["running"]["id"] == run_id and st["running"]["trigger"] == "button"
+    assert not reload_if_updated(ctx)  # 아직 안 끝남
+    updates.run_steps(ctx.conn, run_id, [("index", lambda: None)])
+    assert reload_if_updated(ctx) and loaded == [1] and ctx.loaded_run == run_id
+    assert not reload_if_updated(ctx)  # 같은 갱신으로 두 번 읽지 않음
+    actions = [r[0] for r in ctx.conn.execute(
+        "SELECT target FROM audit_log WHERE action='admin'")]  # fmt: skip
+    assert actions.count("update") == 1
 
 
 def test_no_download_route(client) -> None:

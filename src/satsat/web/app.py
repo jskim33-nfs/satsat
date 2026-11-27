@@ -12,9 +12,12 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -25,11 +28,13 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from satsat import updates
 from satsat.answer import NOT_FOUND, answer_from_evidence, build_evidence
 from satsat.config import Settings
 from satsat.extract.figures import ensure_schema as fig_schema
+from satsat.extract.figures import fig_summary
 from satsat.extract.ocrjob import ensure_schema as ocr_schema
-from satsat.extract.ocrjob import page_ocr_info
+from satsat.extract.ocrjob import ocr_summary, page_ocr_info
 from satsat.models.base import ChatModel
 from satsat.search.provider import LocalSearchProvider, SearchRequest
 from satsat.security import auth
@@ -63,6 +68,8 @@ ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
 # 같은 사용자·같은 질문은 이 시간 안에 다시 찾거나 만들지 않는다 (원본 보고 돌아올 때)
 CACHE_SECONDS = 600
 CACHE_MAX = 64  # 메모리에만 둔다 (디스크에 쓰지 않음)
+RELOAD_CHECK_SECONDS = 60  # 갱신이 끝났는지 확인하는 주기 (끝나면 색인을 다시 읽음)
+ADMIN_RECENT_RUNS = 10
 
 
 @dataclass
@@ -82,6 +89,12 @@ class AppContext:
     answer_cache: OrderedDict = field(default_factory=OrderedDict)  # (사용자, 질문, 방식)
     search_cache: OrderedDict = field(default_factory=OrderedDict)  # (사용자, 질문, 방식, k)
     limiter: auth.RateLimiter = field(default_factory=lambda: auth.RateLimiter(RATE_LIMITS))
+    loaded_run: int = 0  # 지금 올린 색인이 반영한 마지막 갱신 id (updates.last_finished_id)
+    # 관리 화면 '지금 갱신': 별도 프로세스로 `cli update --trigger button` (테스트에서는 바꿔 끼움)
+    update_launcher: Callable[[AppContext], None] | None = None
+    index_loader: Callable[[AppContext], None] | None = (
+        None  # 색인 다시 읽기 (build_context가 채움)
+    )
 
 
 class AnswerBody(BaseModel):
@@ -174,6 +187,7 @@ def create_app(ctx: AppContext) -> FastAPI:
         auth.ensure_schema(ctx.conn)
         ocr_schema(ctx.conn)
         fig_schema(ctx.conn)
+        updates.ensure_schema(ctx.conn)
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Any) -> Response:
@@ -503,11 +517,20 @@ def create_app(ctx: AppContext) -> FastAPI:
 
     # ───────── 관리 ─────────
 
-    @app.get("/api/admin/status")
-    def admin_status(request: Request) -> dict:
+    def admin_only(request: Request) -> auth.Session:
         s = session_of(request)
         if not s.is_admin:
             raise HTTPException(403, "관리자만 볼 수 있습니다.")
+        return s
+
+    @app.get("/admin", include_in_schema=False)
+    def admin_page(request: Request) -> FileResponse:
+        admin_only(request)
+        return FileResponse(STATIC_DIR / "admin.html")
+
+    @app.get("/api/admin/status")
+    def admin_status(request: Request) -> dict:
+        s = admin_only(request)
         with ctx.lock:
             by_status = dict(
                 ctx.conn.execute("SELECT status, COUNT(*) FROM files GROUP BY status").fetchall()
@@ -515,7 +538,90 @@ def create_app(ctx: AppContext) -> FastAPI:
             auth.audit(ctx.conn, s.username, "admin", "status", _ip(request))
         return {"files": by_status}
 
+    @app.get("/api/admin/update")
+    def admin_update_status(request: Request) -> dict:
+        """갱신 상태: 실행 중인 것·최근 기록·자료 현황(숫자만)·다음 자동 갱신 시각."""
+        admin_only(request)
+        with ctx.lock:
+            running = updates.current(ctx.conn)
+            recent = updates.recent(ctx.conn, ADMIN_RECENT_RUNS)
+            by_status = dict(
+                ctx.conn.execute("SELECT status, COUNT(*) FROM files GROUP BY status").fetchall()
+            )
+            docs = ctx.conn.execute(
+                "SELECT COUNT(DISTINCT sha256) FROM files WHERE status='done'"
+            ).fetchone()[0]
+            ocr = ocr_summary(ctx.conn)
+            figs = fig_summary(ctx.conn)
+        return {
+            "running": running.to_json() if running else None,
+            "recent": [r.to_json() for r in recent],
+            "files": by_status,
+            "documents": docs,
+            "ocr": ocr,
+            "figures": figs,
+            "loaded_run": ctx.loaded_run,
+            "schedule": ctx.settings.update_time,
+        }
+
+    @app.post("/api/admin/update")
+    def admin_update_start(request: Request) -> JSONResponse:
+        s = admin_only(request)
+        with ctx.lock:
+            if updates.current(ctx.conn) is not None:
+                return JSONResponse({"detail": "이미 갱신 중입니다."}, status_code=409)
+            auth.audit(ctx.conn, s.username, "admin", "update", _ip(request))
+        if ctx.update_launcher is None:
+            raise HTTPException(503, "이 서버에서는 갱신을 시작할 수 없습니다.")
+        ctx.update_launcher(ctx)
+        return JSONResponse({"ok": True}, status_code=202)
+
     return app
+
+
+def launch_update(ctx: AppContext) -> None:
+    """`cli update --trigger button`을 별도 프로세스로 (서버와 따로 돈다, 창·출력 없음).
+    갱신 기록은 그 프로세스가 DB에 남기고, 서버는 끝난 갱신을 보고 색인을 다시 읽는다."""
+    s = ctx.settings
+    cmd = [sys.executable, "-m", "satsat.cli", "--data-dir", str(s.data_dir), "update",
+           "--trigger", "button", "--pack", s.domain_pack]  # fmt: skip
+    if s.embedder:
+        cmd += ["--embedder", s.embedder]
+    flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
+    subprocess.Popen(  # noqa: S603 — 고정된 인자, 셸 없음
+        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=flags, cwd=str(Path(__file__).resolve().parents[3]),
+    )  # fmt: skip
+
+
+def reload_if_updated(ctx: AppContext) -> bool:
+    """끝난 갱신이 지금 올린 색인보다 새로우면 색인을 다시 읽어 바꿔 끼운다. 바꿨으면 True."""
+    with ctx.lock:
+        latest = updates.last_finished_id(ctx.conn)
+    if latest <= ctx.loaded_run or ctx.index_loader is None:
+        return False
+    ctx.index_loader(ctx)
+    with ctx.lock:
+        ctx.loaded_run = latest
+        ctx.search_cache.clear()  # 예전 색인으로 만든 결과는 버린다
+        ctx.answer_cache.clear()
+    return True
+
+
+def start_index_watcher(ctx: AppContext, every: float = RELOAD_CHECK_SECONDS) -> threading.Thread:
+    """뒤에서 주기적으로 갱신 완료를 확인해 색인을 다시 읽는다 (서버 재시작 불필요)."""
+
+    def loop() -> None:
+        while True:
+            time.sleep(every)
+            try:
+                reload_if_updated(ctx)
+            except Exception as e:  # 다시 읽기에 실패해도 지금 색인으로 계속 서비스
+                print(f"색인 다시 읽기 실패: {type(e).__name__}", flush=True)
+
+    t = threading.Thread(target=loop, name="index-watcher", daemon=True)
+    t.start()
+    return t
 
 
 def build_context(settings: Settings, storage: Storage) -> AppContext:
@@ -525,16 +631,47 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
     from satsat.index.neardup import load_groups
     from satsat.index.vectors import load_vectors
     from satsat.models import make_embedder
+    from satsat.search.variants import corpus_words
 
     conn = storage.connect()
     pack = load_pack(settings.domains_dir, settings.domain_pack)
-    lexical = load_lexical(conn, KoreanTokenizer())
-    vectors = embedder = None
-    if settings.embedder:
-        embedder = make_embedder(settings.embedder)
-        vectors = load_vectors(storage, conn, settings.embedder, embedder)
-    provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=embedder)
-    _ = provider.vocab  # 표기 변형용 자료 낱말을 미리 (첫 검색이 기다리지 않게)
+    tokenizer = KoreanTokenizer()
+    embedder = make_embedder(settings.embedder) if settings.embedder else None
+
+    def load(loader_conn: sqlcipher3.Connection) -> tuple:
+        """색인을 메모리에 올린다. 무거운 읽기는 loader_conn으로 (서비스 중 연결을 오래 안 잡게)."""
+        lexical = load_lexical(loader_conn, tokenizer)
+        vectors = None
+        if embedder is not None:
+            vectors = load_vectors(storage, loader_conn, settings.embedder, embedder)
+        groups = load_groups(loader_conn)
+        vocab = corpus_words(loader_conn)  # 표기 변형용 자료 낱말 (첫 검색이 기다리지 않게)
+        return lexical, vectors, groups, vocab
+
+    def build_provider(
+        target_conn: sqlcipher3.Connection, lexical: Any, vectors: Any, vocab: Any
+    ) -> LocalSearchProvider:
+        p = LocalSearchProvider(
+            target_conn, lexical, pack.glossary, vectors=vectors, embedder=embedder
+        )
+        p._vocab = vocab
+        return p
+
+    latest = updates.last_finished_id(conn)
+    lexical, vectors, groups, vocab = load(conn)
+    provider = build_provider(conn, lexical, vectors, vocab)
+
+    def index_loader(ctx: AppContext) -> None:
+        loader_conn = storage.connect()
+        try:
+            lexical, vectors, groups, vocab = load(loader_conn)
+        finally:
+            loader_conn.close()
+        with ctx.lock:
+            ctx.provider = build_provider(ctx.conn, lexical, vectors, vocab)
+            ctx.group_of = groups
+        print(f"색인을 다시 읽었습니다 (문서 {len(ctx.provider.titles)}건).", flush=True)
+
     chat = None
     if settings.answer_model.lower() != "off":
         from satsat.models import make_chat
@@ -549,7 +686,10 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         answer_prompt=pack.prompts.get("answer", ""),
         examples=pack.examples,
         pack_title=pack.title,
-        group_of=load_groups(conn),
+        group_of=groups,
+        loaded_run=latest,
+        update_launcher=launch_update,
+        index_loader=index_loader,
     )
 
 

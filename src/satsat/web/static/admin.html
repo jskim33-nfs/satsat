@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>샅샅 — 관리</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="샅샅 처음 화면"><img src="/static/logo.svg" alt=""><span class="word">샅샅</span></a>
+  <div class="status">
+    <span id="ext-status" class="pill"></span>
+    <span id="user" class="opt"></span>
+    <button id="logout" class="link">로그아웃</button>
+  </div>
+</header>
+<main class="admin">
+  <h1>관리</h1>
+
+  <section class="panel admin-update">
+    <div class="admin-head">
+      <div>
+        <h2>자료 갱신</h2>
+        <p class="muted">원본 폴더에서 새로 생기거나 바뀌거나 지워진 파일만 처리합니다: 변환·추출 → OCR → 그림 설명 → 임베딩.
+          끝나면 검색에 자동으로 반영됩니다.</p>
+        <p class="muted">자동 갱신: 매일 <b id="schedule">-</b> (PC가 켜져 있고 로그인된 상태여야 합니다)</p>
+      </div>
+      <button id="run-update" class="btn primary" type="button">지금 갱신</button>
+    </div>
+    <p id="update-msg" class="admin-msg" role="status" aria-live="polite"></p>
+    <ol id="stages" class="stages" aria-label="갱신 단계"></ol>
+  </section>
+
+  <section class="panel">
+    <h2>자료 현황</h2>
+    <dl id="stats" class="admin-stats"></dl>
+  </section>
+
+  <section class="panel">
+    <h2>최근 갱신 기록</h2>
+    <table class="admin-table">
+      <thead><tr><th>시작</th><th>방식</th><th>결과</th><th>걸린 시간</th><th>단계</th></tr></thead>
+      <tbody id="runs"></tbody>
+    </table>
+  </section>
+</main>
+<script src="/static/common.js"></script>
+<script src="/static/admin.js"></script>
+</body>
+</html>

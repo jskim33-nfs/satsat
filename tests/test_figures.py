@@ -103,6 +103,22 @@ def test_search_can_exclude_figure_chunks(env) -> None:
     assert provider.search(no_fig) == []
 
 
+def test_figure_page_scan_runs_once_per_document(env, monkeypatch) -> None:
+    """그림 면적 계산은 문서마다 한 번 (매일 밤·버튼 갱신이 바뀐 게 없으면 몇 초에 끝나게)."""
+    import satsat.extract.figures as figs
+
+    storage, conn = env
+    calls = []
+    real = figs.figure_pages
+    monkeypatch.setattr(figs, "figure_pages", lambda pdf: calls.append(1) or real(pdf))
+    vlm = FakeVlm([DESC])
+    describe_pages(storage, conn, vlm)
+    first = len(calls)
+    assert first >= 1  # PDF(배경.pdf)는 처음에 계산
+    describe_pages(storage, conn, vlm)
+    assert len(calls) == first  # 두 번째는 저장된 결과로
+
+
 def test_group_members_and_external_model(env) -> None:
     storage, conn = env
     a, b = [r[0] for r in conn.execute(
