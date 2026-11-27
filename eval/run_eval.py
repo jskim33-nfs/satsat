@@ -61,6 +61,28 @@ def print_report(rep: EvalReport) -> None:
         print(f"  정답 파일 일부가 색인에 없음: {detail}")
 
 
+def respell(questions: list, vocab) -> list:
+    """표기 흔들림 질문 세트 (D-27): 문항마다 자료에 흔한 3음절 이상 낱말 하나를 규칙상 다른 표기
+    (자료에서 더 드문 쪽)로 바꾼다. 바꿀 낱말이 없는 문항은 뺀다. 다르게 적은 질의를 흉내 낸 것."""
+    from dataclasses import replace
+
+    from satsat.search.variants import MIN_SYLLABLES, spellings, words_in
+
+    out = []
+    for q in questions:
+        best = None
+        for w in dict.fromkeys(words_in(q.question)):
+            n = vocab.get(w, 0)
+            if len(w) < MIN_SYLLABLES or n == 0:
+                continue
+            alts = [v for v in spellings(w) if vocab.get(v, 0) < n]
+            if alts and (best is None or n > best[2]):
+                best = (w, alts[0], n)
+        if best:
+            out.append(replace(q, question=q.question.replace(best[0], best[1], 1)))
+    return out
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="샅샅 검색 평가")
     ap.add_argument("--config", default="default", help=f"{', '.join(CONFIGS)} 또는 all")
@@ -70,6 +92,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--embedder", help=f"벡터 색인 임베딩 키 ({', '.join(EMBEDDERS)})")
     ap.add_argument("--no-save", action="store_true")
     ap.add_argument("--no-groups", action="store_true", help="유사 중복 묶음 없이 문서 단위로 채점")
+    ap.add_argument(
+        "--respell", action="store_true", help="표기 흔들림 질문 세트로 (낱말 하나를 다른 표기로)"
+    )
     args = ap.parse_args(argv)
 
     env = dict(os.environ)
@@ -106,6 +131,10 @@ def main(argv: list[str] | None = None) -> None:
     }
     n_docs = len(lexical.title_shas)
     group_of = None if args.no_groups else load_groups(conn)
+    if args.respell:
+        n_before = len(questions)
+        questions = respell(questions, provider.vocab)
+        print(f"표기 흔들림 세트: {n_before}문항 중 바꿀 낱말이 있는 {len(questions)}문항")
     print(f"팩 {pack.name} {pack.version} · 문항 {len(questions)} · 색인 문서 {n_docs}")
 
     for cfg in configs:
@@ -114,6 +143,8 @@ def main(argv: list[str] | None = None) -> None:
         if not args.no_save:
             RESULTS_DIR.mkdir(exist_ok=True)
             tag = f"{cfg}_{args.embedder}" if CONFIGS[cfg].get("vectors", True) else cfg
+            if args.respell:
+                tag += "_respell"
             out = RESULTS_DIR / f"{date.today().isoformat()}_{tag}.json"
             payload = rep.to_json() | {
                 "date": date.today().isoformat(),
@@ -128,6 +159,8 @@ def main(argv: list[str] | None = None) -> None:
                     "vector_weight": provider_mod.VECTOR_WEIGHT,
                     "embedder": args.embedder,
                     "candidate_chunks": provider_mod.CANDIDATE_CHUNKS,
+                    "variant_vector": provider_mod.VARIANT_VECTOR,
+                    "respell": args.respell,
                 },
             }
             out.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")

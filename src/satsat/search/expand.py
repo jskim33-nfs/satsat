@@ -19,6 +19,7 @@ from satsat.index.tokenizer import KoreanTokenizer
 QUERY_WEIGHT = 1.0
 SYNONYM_WEIGHT = 0.6
 RELATED_WEIGHT = 0.3
+VARIANT_WEIGHT = 0.8  # 표기 변형(같은 낱말의 다른 표기) — 사전 동의어보다 가깝다
 
 _ASCII_RE = re.compile(r"^[a-z0-9][a-z0-9.+\-/]*$")
 
@@ -34,6 +35,7 @@ class ExpandedQuery:
     text: str
     weights: dict[str, float] = field(default_factory=dict)
     matches: list[TermMatch] = field(default_factory=list)
+    variants: list[tuple[str, str]] = field(default_factory=list)  # (질의 표기, 자료 표기)
 
     @property
     def added(self) -> list[str]:

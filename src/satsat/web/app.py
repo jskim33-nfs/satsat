@@ -300,6 +300,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             "query": q,
             "mode": mode,
             "expanded_terms": sorted({m.canonical for m in expanded.matches}),
+            "variant_terms": list(dict.fromkeys(v for _, v in expanded.variants)),
             "hits": [
                 {
                     "rank": h.rank,

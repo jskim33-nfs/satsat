@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -22,8 +23,9 @@ from satsat.domain.models import Glossary
 from satsat.index.lexical import ChunkHit, LexicalIndex, document_titles
 from satsat.index.vectors import VectorIndex
 from satsat.models.base import Embedder
-from satsat.search.expand import QUERY_WEIGHT, ExpandedQuery, QueryExpander
+from satsat.search.expand import QUERY_WEIGHT, VARIANT_WEIGHT, ExpandedQuery, QueryExpander
 from satsat.search.rrf import rrf
+from satsat.search.variants import corpus_words, query_variants
 
 CANDIDATE_CHUNKS = 300  # BM25에서 가져올 청크 후보
 CANDIDATE_TITLES = 50
@@ -31,6 +33,10 @@ TITLE_PAGES_PER_DOC = 3  # 파일 이름 순위에서 문서당 펼칠 쪽 수
 TITLE_WEIGHT = 1.0  # 파일 이름 순위의 RRF 가중치 (평가로 조정)
 VECTOR_WEIGHT = 1.0  # 벡터 순위의 RRF 가중치 (평가로 조정)
 SNIPPET_CHARS = 160
+# 표기 변형을 의미 검색에 반영하는 방식 (평가로 결정, D-27): none | append(질의 뒤에 덧붙임)
+# | second(낱말을 바꾼 질의로 한 번 더 검색해 낮은 가중치로 더함)
+VARIANT_VECTOR = "second"
+VARIANT_VECTOR_WEIGHT = 0.5
 
 
 @dataclass(frozen=True)
@@ -41,6 +47,7 @@ class SearchRequest:
     expand: bool = True  # 용어 사전 확장
     lexical: bool = True  # 키워드(BM25) 순위 사용
     vectors: bool = True  # 벡터 순위 사용 (벡터 색인이 있을 때)
+    variants: bool = True  # 표기 변형(메세지/메시지 등)도 찾기 — 평가 'no-variants'로 비교
     exclude_chunk_types: tuple[str, ...] = ()  # 이 종류의 청크는 순위에서 뺀다 (예: AI 그림 설명)
 
 
@@ -109,15 +116,31 @@ class LocalSearchProvider:
         self.embedder = embedder
         self.expander = QueryExpander(glossary, lexical.tokenizer)
         self.titles = document_titles(conn)
+        self._vocab: Counter[str] | None = None  # 표기 변형 확인용 자료 낱말 (처음 쓸 때 만듦)
 
-    def expand(self, query: str, *, use_glossary: bool = True) -> ExpandedQuery:
+    @property
+    def vocab(self) -> Counter[str]:
+        if self._vocab is None:
+            self._vocab = corpus_words(self.conn)
+        return self._vocab
+
+    def expand(
+        self, query: str, *, use_glossary: bool = True, use_variants: bool = True
+    ) -> ExpandedQuery:
         if use_glossary:
-            return self.expander.expand(query)
-        weights = dict.fromkeys(self.lexical.query_tokens(query), QUERY_WEIGHT)
-        return ExpandedQuery(query, weights, [])
+            q = self.expander.expand(query)
+        else:
+            q = ExpandedQuery(query, dict.fromkeys(self.lexical.query_tokens(query), QUERY_WEIGHT))
+        if use_variants:
+            q.variants = query_variants(query, self.vocab)
+            for _, v in q.variants:
+                for tok in self.lexical.query_tokens(v):
+                    if len(tok) >= 2 and q.weights.get(tok, 0.0) < VARIANT_WEIGHT:
+                        q.weights[tok] = VARIANT_WEIGHT
+        return q
 
     def search(self, req: SearchRequest) -> list[SearchHit]:
-        q = self.expand(req.query, use_glossary=req.expand)
+        q = self.expand(req.query, use_glossary=req.expand, use_variants=req.variants)
         shas = set(req.doc_ids) if req.doc_ids is not None else None
         use_vectors = req.vectors and self.vectors is not None and self.embedder is not None
         use_lexical = req.lexical and bool(q.weights)
@@ -161,9 +184,25 @@ class LocalSearchProvider:
             weights.append(1.0)
         if use_vectors:
             assert self.vectors is not None and self.embedder is not None
-            qvec = self.embedder.embed_query(req.query)
+            vtext = " ".join(dict.fromkeys(v for _, v in q.variants))
+            text = req.query
+            if q.variants and VARIANT_VECTOR == "append":
+                text = f"{req.query} {vtext}"
+            qvec = self.embedder.embed_query(text)
             rankings.append(pages_of(self.vectors.search(qvec, CANDIDATE_CHUNKS, shas)))
-            weights.append(VECTOR_WEIGHT)
+            if q.variants and VARIANT_VECTOR == "second":
+                # 낱말을 자료 표기로 바꾼 질의로 한 번 더 (원래 질의 순위는 그대로 두고 더함)
+                alt = req.query
+                for w, v in q.variants:
+                    alt = alt.replace(w, v, 1)
+                rankings.append(
+                    pages_of(
+                        self.vectors.search(self.embedder.embed_query(alt), CANDIDATE_CHUNKS, shas)
+                    )
+                )
+                weights.extend([VECTOR_WEIGHT, VECTOR_WEIGHT * VARIANT_VECTOR_WEIGHT])
+            else:
+                weights.append(VECTOR_WEIGHT)
         if use_lexical:
             # 파일 이름 순위 → 그 문서의 상위 쪽 (본문·벡터에서 잘 맞은 순, 없으면 1쪽)
             title_rank: list[tuple[str, int]] = []

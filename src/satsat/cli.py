@@ -131,6 +131,34 @@ def refresh_groups(conn: sqlcipher3.Connection, settings: Settings) -> None:
     print(f"유사 중복: 서명 {n}건 갱신 · 묶음 {rep.groups}개 (문서 {rep.grouped_docs}건)")
 
 
+def cmd_variants(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
+    """표기 변형 사전 후보: 자료 안에서 표기 규칙으로 짝이 되는 낱말 (사전에 이미 있는 짝 제외).
+
+    낱말과 횟수만 화면에 (문장·문서 내용은 출력하지 않음). 맞는 짝만 사람이 용어 사전에 넣는다."""
+    from satsat.domain import load_pack
+    from satsat.domain.models import normalize_surface
+    from satsat.search.variants import corpus_words, variant_pairs
+
+    pack = load_pack(settings.domains_dir, settings.domain_pack)
+    same: dict[str, str] = {}
+    for t in pack.glossary.terms:
+        for s in t.surfaces():
+            same[normalize_surface(s)] = t.canonical
+    conn = st.connect()
+    pairs = variant_pairs(corpus_words(conn), min_count=args.min_count)
+    conn.close()
+    shown = 0
+    for a, n, b, m in pairs:
+        ka, kb = normalize_surface(a), normalize_surface(b)
+        if ka in same and same.get(ka) == same.get(kb):
+            continue  # 이미 사전에서 같은 용어
+        print(f"{a} ({n})  ↔  {b} ({m})")
+        shown += 1
+        if shown >= args.limit:
+            break
+    print(f"\n후보 {shown}쌍 (전체 {len(pairs)}쌍 중, 사전에 이미 있는 짝 제외)")
+
+
 def cmd_dups(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
     """유사 중복 묶음 보기·풀기. 파일 이름은 화면에만 (로그에 남기지 않음)."""
     from pathlib import PureWindowsPath
@@ -444,6 +472,9 @@ def main(argv: list[str] | None = None) -> None:
     fg.add_argument("--limit", type=int, help="이번에 처리할 최대 쪽 수")
     dp = sub.add_parser("dups", help="유사 중복 묶음 보기 (다시 계산)")
     dp.add_argument("--split", nargs=2, metavar="SHA", help="두 문서를 '같은 문서 아님'으로")
+    vp = sub.add_parser("variants", help="표기 변형 사전 후보 (메세지/메시지 등)")
+    vp.add_argument("--min-count", type=int, default=2, help="두 표기 모두 이 횟수 이상 나온 짝만")
+    vp.add_argument("--limit", type=int, default=100)
     sv = sub.add_parser("serve", help="웹 서비스")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
@@ -467,6 +498,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_figures(st, settings, args)
     elif args.cmd == "dups":
         cmd_dups(st, settings, args)
+    elif args.cmd == "variants":
+        cmd_variants(st, settings, args)
     elif args.cmd == "serve":
         cmd_serve(st, settings, args)
     else:

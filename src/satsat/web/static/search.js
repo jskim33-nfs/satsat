@@ -142,6 +142,7 @@ async function runSearch(q) {
   const parts = [];
   parts.push(data.hits.length ? `문서 ${docs.length}건 · 쪽 ${data.hits.length}개` : "자료에서 찾지 못했습니다");
   if (data.expanded_terms.length) parts.push(`용어 사전으로 넓힘: ${data.expanded_terms.join(", ")}`);
+  if ((data.variant_terms || []).length) parts.push(`다른 표기도 찾음: ${data.variant_terms.join(", ")}`);
   summary.textContent = parts.join(" · ");
   docs.forEach(renderDoc);
 }
