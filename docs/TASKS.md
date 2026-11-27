@@ -32,7 +32,8 @@
   - hwp: 한컴 15/15 쪽수 일치 · LibreOffice+H2Orestart 0/15(+27%) · ppt: PowerPoint·LibreOffice 15/15
   - 요약: `docs/experiments/Q1_렌더링비교.md` · 썸네일 보고서: `E:\satsat-data\work\q1
 eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
-  - 남음: 글꼴 깨짐 육안 점검(사용자)
+  - [x] 글꼴 깨짐 육안 점검 (2026-11-27, 사용자): 구형 HWP 10 + PPT 10 표본(`scripts/make_font_check_sheet.py`) 깨짐 0/20 → **PRD 완료 기준 2 통과**
+    - 점검 중 발견: '모아 찍기'가 저장된 HWP 6건이 A4 한 면에 2쪽씩 PDF로(쪽 수 불일치) → 한컴 PDF 프린터로 인쇄 방식 0 변환으로 고침, 6건 재변환, 쪽 수 불일치 0건
 - [x] **평가셋 30문항 작성** (2026-11-26) — 39문항(사용자 32 + 합성 엑셀 7: q033~q039, Claude 작성). 양식: `domains/fire-investigation/eval/평가셋_작성양식.xlsx` (`scripts/make_eval_template.ps1`, git 제외) → 받으면 questions.jsonl 변환
 - [x] 기존 검색기로 평가셋 기준선 측정 (2026-11-26, `eval/baseline_legacy.py`)
   - HWP 정답 10문항 문서 Hit@5: 기존 30.0% · 신규(Qwen3 결합) 90.0%, 신규만 찾음 6 · 기존만 찾음 0 → PRD 완료 기준 5의 비교 조건 충족. 전체 목표치 90% 확정(2026-11-27), 측정 97.5%
