@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from satsat.config import Settings
-from satsat.models.base import ChatModel, Embedder
+from satsat.models.base import ChatModel, Embedder, Reranker
 from satsat.models.external import AnthropicChat, OpenAIChat
 from satsat.models.ollama import OllamaChat, OllamaClient, OllamaEmbedder
 
@@ -23,6 +23,21 @@ EMBEDDERS: dict[str, Callable[[OllamaClient], Embedder]] = {
         "qwen3-embedding:4b", client=c, query_prompt=_QWEN3_QUERY
     ),
 }
+
+
+RERANKERS = ("qwen3-reranker", "bge-reranker")  # 재정렬 모델 (D-35 실험, 로컬만)
+
+
+def make_reranker(key: str) -> Reranker:
+    if key == "qwen3-reranker":
+        from satsat.models.rerank_ollama import OllamaReranker
+
+        return OllamaReranker()
+    if key == "bge-reranker":
+        from satsat.models.rerank_onnx import OnnxReranker
+
+        return OnnxReranker()
+    raise KeyError(f"알 수 없는 재정렬 모델: {key} (가능: {', '.join(RERANKERS)})")
 
 
 def make_embedder(key: str, client: OllamaClient | None = None) -> Embedder:

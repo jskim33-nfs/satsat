@@ -201,6 +201,33 @@ def test_date_demotes_other_year_docs_only(provider) -> None:
         provider._periods = None
 
 
+class _FakeReranker:
+    """'회의록'이 든 글만 관련 높다고 보는 가짜 재정렬 모델."""
+
+    model_id = "fake"
+
+    def score(self, query: str, docs) -> list[float]:  # noqa: ANN001
+        return [0.9 if "회의" in d else 0.01 for d in docs]
+
+
+def test_rerank_mixes_order_and_marks_scores(provider) -> None:
+    base = provider.search(SearchRequest("접근 기록 정책 회의 일정", k=10))
+    provider.reranker = _FakeReranker()
+    try:
+        on = provider.search(SearchRequest("접근 기록 정책 회의 일정", k=10))
+        assert all(h.rerank_score is not None for h in on)
+        meeting = next(h for h in on if h.title == "회의록")
+        assert meeting.rerank_score == 0.9
+        rank_base = next(h.rank for h in base if h.title == "회의록")
+        assert meeting.rank <= rank_base  # 재정렬 점수가 높은 문서는 같거나 위로
+        cut = provider.search(SearchRequest("접근 기록 정책 회의 일정", k=10, rerank_min=0.05))
+        assert {h.title for h in cut} == {"회의록"}  # 기준 미만은 빠짐
+        off = provider.search(SearchRequest("접근 기록 정책 회의 일정", k=10, rerank=False))
+        assert [(h.doc_id, h.page_no) for h in off] == [(h.doc_id, h.page_no) for h in base]
+    finally:
+        provider.reranker = None
+
+
 def test_wants_all_words() -> None:
     assert wants_all("하늬강 범람 관련 자료 전부") and wants_all("대설 때 만든 문서 다 보여줘")
     assert not wants_all("하늬강 범람 이재민 몇 명")

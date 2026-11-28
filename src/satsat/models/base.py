@@ -56,6 +56,14 @@ class ChatModel(Protocol):
     ) -> ModelResult: ...
 
 
+class Reranker(Protocol):
+    """재정렬: 질의와 문서 글을 함께 보고 관련도(0~1)를 매긴다. 검색 상위 몇십 개에만 쓴다."""
+
+    model_id: str
+
+    def score(self, query: str, docs: Sequence[str]) -> list[float]: ...
+
+
 def l2_normalize(m: np.ndarray) -> np.ndarray:
     m = np.asarray(m, dtype=np.float32)
     norms = np.linalg.norm(m, axis=-1, keepdims=True)

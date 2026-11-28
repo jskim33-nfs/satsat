@@ -69,6 +69,7 @@ MATCH_LINE_CHARS = 300
 HIT_PAGES_MAX = 20  # 원본 화면 "이 문서에서 검색에 걸린 다른 쪽" 최대 개수
 RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20}
 ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
+LOW_RELEVANCE = 0.05  # 재정렬 점수가 이보다 낮은 결과는 화면에서 접는다 (bge 기준, D-35)
 # 같은 사용자·같은 질문은 이 시간 안에 다시 찾거나 만들지 않는다 (원본 보고 돌아올 때)
 CACHE_SECONDS = 600
 CACHE_MAX = 64  # 메모리에만 둔다 (디스크에 쓰지 않음)
@@ -321,6 +322,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             expanded = ctx.provider.expand(q)
             hits = ctx.provider.search(req)
             auth.audit(ctx.conn, s.username, "search", q, _ip(request))
+        reranked = any(h.rerank_score is not None for h in hits)
         payload = {
             "query": q,
             "mode": mode,
@@ -334,6 +336,9 @@ def create_app(ctx: AppContext) -> FastAPI:
                     "page_no": h.page_no,
                     "snippet": h.snippet,
                     "snippet_source": h.snippet_source,
+                    # 재정렬 점수가 낮으면 화면에서 '관련 낮을 수 있음'으로 접는다 (D-35).
+                    # 재정렬 범위(상위 30쪽) 밖이라 점수가 없는 결과도 접는다
+                    "low": reranked and (h.rerank_score is None or h.rerank_score < LOW_RELEVANCE),
                     "thumb": f"/img/{h.image_ids[1]}" if len(h.image_ids) > 1 else None,
                     "group": ctx.group_of.get(h.doc_id, h.doc_id),
                 }
@@ -358,8 +363,11 @@ def create_app(ctx: AppContext) -> FastAPI:
             cached = _cache_get(ctx.answer_cache, key)
             if cached is not None:  # 돌아온 것: 다시 만들지 않음 (감사 로그는 처음 요청 때 남김)
                 return cached | {"cached": True}
+            # 답변 근거는 재정렬 없이 (재정렬하면 화재 답변 근거 정확도 100 → 95%, D-35)
             hits = ctx.provider.search(
-                SearchRequest(body.q, k=ANSWER_EVIDENCE_HITS, vectors=body.mode == "hybrid")
+                SearchRequest(
+                    body.q, k=ANSWER_EVIDENCE_HITS, vectors=body.mode == "hybrid", rerank=False
+                )
             )
             evidence = build_evidence(ctx.conn, hits, group_of=ctx.group_of, question=body.q)
             auth.audit(ctx.conn, s.username, "answer", body.q, _ip(request))
@@ -760,6 +768,15 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
     pack = load_pack(settings.domains_dir, settings.domain_pack)
     tokenizer = KoreanTokenizer()
     embedder = make_embedder(settings.embedder) if settings.embedder else None
+    reranker = None
+    if settings.reranker and settings.reranker != "off":
+        from satsat.models.base import ModelError
+        from satsat.models.registry import make_reranker
+
+        try:
+            reranker = make_reranker(settings.reranker)
+        except (ModelError, KeyError) as e:  # 모델이 없으면 재정렬 없이 서비스
+            print(f"재정렬 모델을 쓸 수 없어 끕니다: {type(e).__name__}", flush=True)
 
     def load(loader_conn: sqlcipher3.Connection) -> tuple:
         """색인을 메모리에 올린다. 무거운 읽기는 loader_conn으로 (서비스 중 연결을 오래 안 잡게)."""
@@ -775,8 +792,9 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         target_conn: sqlcipher3.Connection, lexical: Any, vectors: Any, vocab: Any
     ) -> LocalSearchProvider:
         p = LocalSearchProvider(
-            target_conn, lexical, pack.glossary, vectors=vectors, embedder=embedder
-        )
+            target_conn, lexical, pack.glossary, vectors=vectors, embedder=embedder,
+            reranker=reranker,
+        )  # fmt: skip
         p._vocab = vocab
         return p
 

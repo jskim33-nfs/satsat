@@ -33,6 +33,7 @@ from satsat.index import KoreanTokenizer, load_lexical
 from satsat.index.neardup import load_groups
 from satsat.index.vectors import load_vectors
 from satsat.models import EMBEDDERS, make_chat, make_embedder
+from satsat.models.registry import make_reranker
 from satsat.search import LocalSearchProvider
 from satsat.search.provider import SearchRequest
 
@@ -50,6 +51,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--pack")
     ap.add_argument("--embedder", help=f"벡터 검색 ({', '.join(EMBEDDERS)}); 없으면 키워드만")
     ap.add_argument("--model", required=True, help="답변 모델 '<제공자>:<모델>'")
+    ap.add_argument("--reranker", help="재정렬 모델 (qwen3-reranker, bge-reranker)")
     ap.add_argument("--only", help="문항 id 쉼표 목록")
     ap.add_argument("--show", action="store_true", help="답변 문장을 화면에 표시 (저장 안 함)")
     ap.add_argument("--no-save", action="store_true")
@@ -77,7 +79,10 @@ def main(argv: list[str] | None = None) -> None:
     if args.embedder:
         embedder = make_embedder(args.embedder)
         vectors = load_vectors(st, conn, args.embedder, embedder)
-    provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=embedder)
+    reranker = make_reranker(args.reranker) if args.reranker else None
+    provider = LocalSearchProvider(
+        conn, lexical, pack.glossary, vectors=vectors, embedder=embedder, reranker=reranker
+    )
     resolved = resolve_paths(conn, {a.doc for q in questions for a in q.answers})
     prompt = pack.prompts.get("answer", "")
     group_of = load_groups(conn)

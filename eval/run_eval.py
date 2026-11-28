@@ -24,6 +24,7 @@ from satsat.index import KoreanTokenizer, load_lexical
 from satsat.index.neardup import load_groups
 from satsat.index.vectors import load_vectors
 from satsat.models import EMBEDDERS, make_embedder
+from satsat.models.registry import make_reranker
 from satsat.search import LocalSearchProvider
 from satsat.search import expand as expand_mod
 from satsat.search import provider as provider_mod
@@ -91,6 +92,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--questions", type=Path, help="평가셋 경로 (기본: 팩의 eval)")
     ap.add_argument("--embedder", help=f"벡터 색인 임베딩 키 ({', '.join(EMBEDDERS)})")
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--reranker", help="재정렬 모델 (qwen3-reranker), 없으면 재정렬 안 함")
     ap.add_argument("--no-groups", action="store_true", help="유사 중복 묶음 없이 문서 단위로 채점")
     ap.add_argument(
         "--respell", action="store_true", help="표기 흔들림 질문 세트로 (낱말 하나를 다른 표기로)"
@@ -124,7 +126,10 @@ def main(argv: list[str] | None = None) -> None:
         vectors = load_vectors(st, conn, args.embedder, embedder)
         if vectors.stale_docs:
             print(f"경고: 모델 버전이 달라 빠진 문서 {vectors.stale_docs}건 (cli embed로 갱신)")
-    provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=embedder)
+    reranker = make_reranker(args.reranker) if args.reranker else None
+    provider = LocalSearchProvider(
+        conn, lexical, pack.glossary, vectors=vectors, embedder=embedder, reranker=reranker
+    )
     index_info = {
         r[0]: {"model": r[1], "version": r[2], "doc_count": r[4]}
         for r in conn.execute("SELECT * FROM index_info")

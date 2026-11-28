@@ -139,6 +139,14 @@ body.home .top .brand, body.home .top .search { visibility: hidden; }
 
 /* 문서 묶음 결과 */
 .docs { list-style: none; margin: 0; padding: 0; }
+/* 재정렬 점수가 낮은 결과 묶음 (D-35): 맨 아래, 접힌 채로 */
+.low-group { border-top: 1px solid var(--line-soft); padding: 12px 16px; }
+.low-group summary { cursor: pointer; color: var(--muted); font-size: 13px; width: fit-content; padding: 2px 10px; border: 1px dashed var(--line); border-radius: 999px; list-style: none; }
+.low-group summary::-webkit-details-marker { display: none; }
+.low-group summary::before { content: "＋ "; }
+.low-group details[open] summary::before { content: "－ "; }
+.low-group summary:hover { color: var(--action); border-color: var(--action); }
+.low-results { margin-top: 8px; opacity: .85; }
 .doc { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; padding: 14px 16px; border-top: 1px solid var(--line-soft); }
 .doc:first-child { border-top: 0; }
 .doc:hover { background: #fbfcfd; }

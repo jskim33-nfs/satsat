@@ -29,6 +29,7 @@ from satsat.index.neardup import load_groups
 from satsat.index.vectors import load_vectors
 from satsat.models import make_embedder
 from satsat.models.ollama import OllamaChat
+from satsat.models.registry import make_reranker
 from satsat.search import LocalSearchProvider, SearchRequest
 
 RESULTS = Path(__file__).resolve().parent / "results"
@@ -55,6 +56,8 @@ def main() -> None:
     ap.add_argument("--config", default="default", help=", ".join(CONFIGS))
     ap.add_argument("--model", default="gemma4:31b")
     ap.add_argument("--limit", type=int, default=0, help="문항 수 제한 (0=전부)")
+    ap.add_argument("--reranker", help="재정렬 모델 (qwen3-reranker)")
+    ap.add_argument("--rerank-min", type=float, default=None, help="재정렬 점수 기준 (자르기)")
     args = ap.parse_args()
 
     env = dict(os.environ, SATSAT_DATA_DIR=str(args.data_dir), SATSAT_DOMAIN_PACK=args.pack)
@@ -68,7 +71,10 @@ def main() -> None:
     emb = make_embedder(args.embedder)
     vectors = load_vectors(st, conn, args.embedder, emb)
     lexical = load_lexical(conn, KoreanTokenizer())
-    provider = LocalSearchProvider(conn, lexical, pack.glossary, vectors=vectors, embedder=emb)
+    reranker = make_reranker(args.reranker) if args.reranker else None
+    provider = LocalSearchProvider(
+        conn, lexical, pack.glossary, vectors=vectors, embedder=emb, reranker=reranker
+    )
     groups = load_groups(conn)
     resolved = resolve_paths(conn, {a.doc for q in questions for a in q.answers})
     chat = OllamaChat(args.model, temperature=0.0)
@@ -81,7 +87,9 @@ def main() -> None:
     shown = irrelevant = kept = gold_total = judged_new = 0
     tail_irrel = tail_shown = 0  # 6위 아래만
     for i, q in enumerate(questions, 1):
-        req = SearchRequest(q.question, k=SCREEN_PAGES, **CONFIGS[args.config])
+        req = SearchRequest(
+            q.question, k=SCREEN_PAGES, rerank_min=args.rerank_min, **CONFIGS[args.config]
+        )
         docs: dict[str, object] = {}
         for h in provider.search(req):
             docs.setdefault(groups.get(h.doc_id, h.doc_id), h)

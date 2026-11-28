@@ -59,7 +59,7 @@ function groupByDoc(hits, groups) {
   return [...cards.values()];
 }
 
-function renderDoc(d) {
+function renderDoc(d, target = list) {
   const node = tpl.content.cloneNode(true);
   const li = node.querySelector(".doc");
   const thumbLink = node.querySelector(".doc-thumb");
@@ -125,7 +125,24 @@ function renderDoc(d) {
     strip.remove();
   }
   select(d.pages[0]);
-  list.appendChild(li);
+  target.appendChild(li);
+}
+
+// 재정렬 점수가 낮은 문서(대표 쪽 기준)는 맨 아래 접힌 묶음으로 (D-35). 지우지 않고 펼쳐 볼 수 있다.
+function renderDocs(docs) {
+  const main = docs.filter((d) => !d.pages[0].low);
+  const low = docs.filter((d) => d.pages[0].low);
+  main.forEach((d) => renderDoc(d));
+  if (!low.length) return;
+  const wrap = el("li", "low-group");
+  const det = el("details");
+  const sum = el("summary", "", `관련이 낮을 수 있는 결과 ${low.length}건`);
+  sum.title = "재정렬 모델이 질문과 관련이 낮다고 본 결과입니다. 눌러서 펼칠 수 있습니다";
+  const inner = el("ol", "docs low-results");
+  det.append(sum, inner);
+  wrap.append(det);
+  list.appendChild(wrap);
+  low.forEach((d) => renderDoc(d, inner));
 }
 
 async function runSearch(q) {
@@ -144,7 +161,7 @@ async function runSearch(q) {
   if (data.expanded_terms.length) parts.push(`용어 사전으로 넓힘: ${data.expanded_terms.join(", ")}`);
   if ((data.variant_terms || []).length) parts.push(`다른 표기도 찾음: ${data.variant_terms.join(", ")}`);
   summary.textContent = parts.join(" · ");
-  docs.forEach(renderDoc);
+  renderDocs(docs);
 }
 
 function citeLink(e) {

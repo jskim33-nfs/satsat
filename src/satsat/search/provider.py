@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Protocol
 
@@ -23,7 +23,7 @@ import sqlcipher3
 from satsat.domain.models import Glossary
 from satsat.index.lexical import ChunkHit, LexicalIndex, document_titles
 from satsat.index.vectors import VectorIndex
-from satsat.models.base import Embedder
+from satsat.models.base import Embedder, Reranker
 from satsat.search.dates import Period, doc_period, match_level, query_period
 from satsat.search.expand import QUERY_WEIGHT, VARIANT_WEIGHT, ExpandedQuery, QueryExpander
 from satsat.search.rrf import rrf
@@ -62,6 +62,12 @@ IMAGE_INTENT_WEIGHT = 1.0
 DATE_INTENT_WEIGHT = 1.0
 # 질의 연도와 문서 날짜의 연도가 확실히 다르면 결합 점수에 곱한다 (1.0 = 끔, 평가로 정함)
 DATE_MISMATCH_FACTOR = 0.8
+# 재정렬(D-35 실험): 결합 상위 몇 쪽에 재정렬 순위를 RRF로 섞는다.
+# 재정렬 점수가 기준 아래면 잘라낸다 (0 = 안 자름)
+RERANK_TOP = 30
+RERANK_WEIGHT = 1.0
+RERANK_MIN = 0.0
+RERANK_TEXT_CHARS = 800
 
 
 @dataclass(frozen=True)
@@ -79,6 +85,8 @@ class SearchRequest:
     # 날짜가 든 질의면 문서 날짜가 맞는 순위를 더함 — 평가 'no-date-intent'로 비교
     date_intent: bool = True
     date_demote: bool = True  # 다른 연도 문서 점수 깎기 — 평가 'no-date-demote'로 비교
+    rerank: bool = True  # 재정렬 모델이 있으면 사용 (provider에 reranker를 줄 때만 작동)
+    rerank_min: float | None = None  # 재정렬 점수가 이보다 낮으면 뺀다 (None = 모듈 기본값)
     folders: bool = True  # 폴더 이름 순위 사용 — 평가 'no-folders'로 비교
 
 
@@ -98,6 +106,7 @@ class SearchHit:
     origin_ref: str = ""  # 원본 추적용 (로컬: "file:<id>")
     chunk_ids: tuple[int, ...] = field(default=())
     snippet_source: str = "text"  # text(원문) | ocr(AI 판독 — 화면에서 구분 표시)
+    rerank_score: float | None = None  # 재정렬 모델 점수 0~1 (재정렬한 상위 쪽만, D-35)
 
 
 class SearchProvider(Protocol):
@@ -142,6 +151,7 @@ class LocalSearchProvider:
         *,
         vectors: VectorIndex | None = None,
         embedder: Embedder | None = None,
+        reranker: Reranker | None = None,
     ) -> None:
         if (vectors is None) != (embedder is None):
             raise ValueError("벡터 색인과 임베딩 모델은 함께 지정해야 합니다.")
@@ -151,6 +161,7 @@ class LocalSearchProvider:
         self.lexical = lexical
         self.vectors = vectors
         self.embedder = embedder
+        self.reranker = reranker
         self.expander = QueryExpander(glossary, lexical.tokenizer)
         self.titles = document_titles(conn)
         self._vocab: Counter[str] | None = None  # 표기 변형 확인용 자료 낱말 (처음 쓸 때 만듦)
@@ -307,11 +318,46 @@ class LocalSearchProvider:
                 ),
                 key=lambda x: -x[1],
             )
+        rr_scores: dict[tuple[str, int], float] = {}
+        if req.rerank and self.reranker is not None and fused:
+            fused, rr_scores = self._rerank(req, fused[: max(req.k, RERANK_TOP)])
         fused = fused[: req.k]
-        return [
+        hits = [
             self._hit(sha, page_no, rank, score, page_chunks.get((sha, page_no), []), q)
             for rank, ((sha, page_no), score) in enumerate(fused, 1)
         ]
+        if rr_scores:
+            hits = [replace(h, rerank_score=rr_scores.get((h.doc_id, h.page_no))) for h in hits]
+        return hits
+
+    def _rerank(
+        self, req: SearchRequest, fused: list[tuple[tuple[str, int], float]]
+    ) -> tuple[list[tuple[tuple[str, int], float]], dict[tuple[str, int], float]]:
+        """상위 RERANK_TOP쪽: 기존 순위와 재정렬 순위를 RRF로 섞는다(사진 의도·날짜 보정 유지).
+        재정렬 점수가 기준 아래인 쪽은 뺀다. 아래쪽(재정렬 안 한 쪽)은 뒤에 그대로."""
+        assert self.reranker is not None
+        head, rest = fused[:RERANK_TOP], fused[RERANK_TOP:]
+        texts = []
+        for (sha, page_no), _ in head:
+            # 그 쪽의 검색 조각 전부 (본문·표·OCR·그림 설명 — 사진은 그림 설명뿐)
+            body = " ".join(
+                " ".join(r[0].split())
+                for r in self.conn.execute(
+                    "SELECT text FROM chunks WHERE sha256=? AND page_no=? ORDER BY seq",
+                    (sha, page_no),
+                )
+            )[:RERANK_TEXT_CHARS]
+            texts.append(f"{self.titles.get(sha, '')}\n{body}")
+        scores = dict(zip((k for k, _ in head), self.reranker.score(req.query, texts), strict=True))
+        by_rerank = sorted(scores, key=lambda k: -scores[k])
+        mixed = rrf([[k for k, _ in head], by_rerank], weights=[1.0, RERANK_WEIGHT])
+        floor = RERANK_MIN if req.rerank_min is None else req.rerank_min
+        kept = [(k, s) for k, s in mixed if scores[k] >= floor]
+        if floor > 0:
+            return kept, scores
+        low = min((s for _, s in kept), default=0.0)
+        tail = [(k, low * 0.5 * (1 - i / max(len(rest), 1))) for i, (k, _) in enumerate(rest)]
+        return kept + tail, scores
 
     def _hit(
         self,

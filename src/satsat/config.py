@@ -54,6 +54,8 @@ class Settings:
     # 매일 자동 갱신 시각 (작업 스케줄러 등록 스크립트와 같은 값, 관리 화면 표시용). D-29
     update_time: str = DEFAULT_UPDATE_TIME
     watermark: bool = True  # 쪽 이미지에 열람자·시각 워터마크 (PRD 4.7 [P1])
+    # 재정렬 모델 (D-35): bge-reranker / qwen3-reranker, 비우면 끔. 모델 파일이 없으면 자동으로 끔
+    reranker: str = ""
 
     def __post_init__(self) -> None:
         data_dir = self.data_dir.resolve()
@@ -96,4 +98,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         answer_model=env.get("SATSAT_ANSWER_MODEL", "").strip() or DEFAULT_ANSWER_MODEL,
         update_time=env.get("SATSAT_UPDATE_TIME", "").strip() or DEFAULT_UPDATE_TIME,
         watermark=_parse_bool("SATSAT_WATERMARK", env.get("SATSAT_WATERMARK", "true")),
+        reranker=env.get("SATSAT_RERANKER", "").strip(),
     )
