@@ -40,6 +40,7 @@ DEFAULT_ANSWER_MODEL = (
     "ollama:gemma4:31b"  # 로컬 (외부 모델은 external_models_enabled가 켜져야 생성됨)
 )
 DEFAULT_UPDATE_TIME = "02:00"  # 매일 자동 갱신 시각 (D-29)
+DEFAULT_RERANKER = "bge-reranker"  # 검색 화면 재정렬 기본값 (D-35)
 
 
 @dataclass(frozen=True)
@@ -55,7 +56,7 @@ class Settings:
     update_time: str = DEFAULT_UPDATE_TIME
     watermark: bool = True  # 쪽 이미지에 열람자·시각 워터마크 (PRD 4.7 [P1])
     # 재정렬 모델 (D-35): bge-reranker / qwen3-reranker, 비우면 끔. 모델 파일이 없으면 자동으로 끔
-    reranker: str = ""
+    reranker: str = DEFAULT_RERANKER
 
     def __post_init__(self) -> None:
         data_dir = self.data_dir.resolve()
@@ -98,5 +99,6 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         answer_model=env.get("SATSAT_ANSWER_MODEL", "").strip() or DEFAULT_ANSWER_MODEL,
         update_time=env.get("SATSAT_UPDATE_TIME", "").strip() or DEFAULT_UPDATE_TIME,
         watermark=_parse_bool("SATSAT_WATERMARK", env.get("SATSAT_WATERMARK", "true")),
-        reranker=env.get("SATSAT_RERANKER", "").strip(),
+        # 설정이 없으면 bge 재정렬을 켠다. 빈 값이나 off를 주면 끈다
+        reranker=env.get("SATSAT_RERANKER", DEFAULT_RERANKER).strip(),
     )

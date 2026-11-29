@@ -49,3 +49,10 @@ def test_bad_domain_pack_rejected(tmp_path: Path, pack: str) -> None:
 
 def test_default_domain_pack_is_neutral(tmp_path: Path) -> None:
     assert load_settings({"SATSAT_DATA_DIR": str(tmp_path)}).domain_pack == "_template"
+
+
+def test_reranker_on_by_default_and_can_be_turned_off(tmp_path: Path) -> None:
+    base = {"SATSAT_DATA_DIR": str(tmp_path)}
+    assert load_settings(base).reranker == "bge-reranker"
+    assert load_settings({**base, "SATSAT_RERANKER": ""}).reranker == ""
+    assert load_settings({**base, "SATSAT_RERANKER": "off"}).reranker == "off"
