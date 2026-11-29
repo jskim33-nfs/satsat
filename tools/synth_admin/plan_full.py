@@ -513,6 +513,10 @@ def disaster_specs(dz, idx: int) -> tuple[list[dict], list[dict], dict]:
 
 EVENT_SCENE = {"sinmu": "townhall", "townhall": "townhall", "visit": "site_visit_group",
                "perf": "small_meeting", "volunteer": "volunteer_cleanup", "award": "award_ceremony"}  # fmt: skip
+# 분기 차담회는 카페마다 다른 장면 (사진 1: 서 있는 단체, 사진 2: 탁자 위)
+CAFE_SCENES = {"2024-cafe-q3": ("cafe_river_group", "cafe_river_table"),
+               "2024-cafe-q4": ("cafe_book_group", "cafe_book_table"),
+               "2025-cafe-q1": ("cafe_bakery_group", "cafe_bakery_table")}  # fmt: skip
 
 
 def event_specs(ev) -> tuple[list[dict], list[dict], dict]:
@@ -521,9 +525,9 @@ def event_specs(ev) -> tuple[list[dict], list[dict], dict]:
     folder = f"행사·조직/{d.year}/{d:%Y-%m} {ev.name}"
     g = ev.key
     rng = _rng(g)
-    sc = EVENT_SCENE[kind]
     photos, out, ids = [], [], {}
     for j in (1, 2):
+        sc = CAFE_SCENES[g][j - 1] if g in CAFE_SCENES else EVENT_SCENE[kind]
         pid = f"{g}-p{j}"
         kw = {"n": max(4, min(ev.people, 8))} if "{n}" in SCENES[sc] else {}
         photos.append(
@@ -602,6 +606,23 @@ def event_specs(ev) -> tuple[list[dict], list[dict], dict]:
 
 
 # ───────── 정기 업무 (연도별·분기별) ─────────
+
+SMS_TYPES = ["호우", "태풍", "대설", "산불", "폭염", "지진", "화학사고", "다중밀집", "기타"]
+
+
+def _sms_rows(year: int) -> list[list]:
+    """한 해의 월별·유형별 재난문자 건수 행 [월, 유형별…, 계] (연도 통계·여러 해 요약이 같은 값)."""
+    g = f"routine-{year}"
+    last_month = 12 if year < TODAY.year else TODAY.month - 1
+    rows = []
+    for m in range(1, last_month + 1):
+        cnt = {t: 0 for t in SMS_TYPES}
+        for x in DISASTERS:
+            if _d(x.start).year == year and _d(x.start).month == m:
+                cnt[x.kind] += x.facts.get("재난문자", 0)
+        cnt["기타"] = _rng(g, "sms", m).randint(2, 15)
+        rows.append([f"{m}월", *[cnt[t] for t in SMS_TYPES], sum(cnt.values())])
+    return rows
 
 
 def routine_specs(year: int) -> tuple[list[dict], dict]:
@@ -683,21 +704,29 @@ def routine_specs(year: int) -> tuple[list[dict], dict]:
                 "path": f"{base}/예산/{year} 예산 집행 내역(월별).xlsx", "sheets": sheets})  # fmt: skip
 
     # 재난문자 발송 통계 (월별·유형별)
-    types = ["호우", "태풍", "대설", "산불", "폭염", "지진", "화학사고", "다중밀집", "기타"]
-    rows = []
-    for m in range(1, last_month + 1):
-        cnt = {t: 0 for t in types}
-        for x in DISASTERS:
-            if _d(x.start).year == year and _d(x.start).month == m:
-                cnt[x.kind] += x.facts.get("재난문자", 0)
-        cnt["기타"] = _rng(g, "sms", m).randint(2, 15)
-        rows.append([f"{m}월", *[cnt[t] for t in types], sum(cnt.values())])
+    types = SMS_TYPES
+    rows = _sms_rows(year)
     out.append({"id": f"{g}-smsstat-xlsx", "group": g, "fmt": "xlsx", "date": f"{year}-{last_month:02d}-28",
                 "path": f"{base}/재난문자/{year} 재난문자 발송 통계.xlsx",
                 "sheets": [{"name": "월별", "title": f"{year}년 재난문자 월별·유형별 발송 건수",
                             "header_rows": [["월", *types, "계"]], "rows": rows,
                             "total_row": ["합계", *[sum(r[i + 1] for r in rows) for i in range(len(types))],
                                           sum(r[-1] for r in rows)]}]})  # fmt: skip
+
+    # 연도별 요약 (올해만): 연도마다 파일이 따로라 '연도별로 정리' 질문에 네 해가 다 안 잡힘
+    # → 실무에서 만드는 여러 해 요약표 (값은 연도별 통계와 같음, 2026-11-30)
+    if year == TODAY.year:
+        years = list(range(2023, year + 1))
+        yrows = []
+        for y in years:
+            mr = _sms_rows(y)
+            yrows.append([f"{y}년" + (f"(1~{len(mr)}월)" if len(mr) < 12 else ""),
+                          *[sum(r[i + 1] for r in mr) for i in range(len(types))], sum(r[-1] for r in mr)])  # fmt: skip
+        out.append({"id": f"{g}-smsyears-xlsx", "group": g, "fmt": "xlsx", "date": f"{year}-{last_month + 1:02d}-05",
+                    "path": f"{base}/재난문자/연도별 재난문자 발송 실적({years[0]}~{year}).xlsx",
+                    "sheets": [{"name": "연도별", "title": f"연도별·유형별 재난문자 발송 실적 ({years[0]}~{year})",
+                                "header_rows": [["연도", *types, "계"]], "rows": yrows}]})  # fmt: skip
+        ids["smsyears"] = f"{g}-smsyears-xlsx"
 
     # 여름철·겨울철 자연재난 대책 (계획서)
     for season, md, focus in (
@@ -857,6 +886,15 @@ def questions(root: str) -> list[dict]:
         if q["id"] == "a012":
             q["answers"] += [
                 {"doc": path[f"photo-{k}-p2"], "pages": []} for k in ("2025-fire", "2026-fire")
+            ]
+        # a001 '차담회 하면서 카페에서 단체사진 찍은 거 언제·어디': 분기 차담회 셋도 카페 단체 사진
+        # → 그 결과 보고·단체 사진도 정답 (2026-11-30)
+        if q["id"] == "a001":
+            q["answers"] += [
+                {"doc": path[i], "pages": []}
+                for k in CAFE_SCENES
+                for i in (f"{k}-result", f"photo-{k}-p1")
+                if i in path
             ]
     b = _build()
     return (

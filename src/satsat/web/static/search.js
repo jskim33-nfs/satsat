@@ -129,9 +129,12 @@ function renderDoc(d, target = list) {
 }
 
 // 재정렬 점수가 낮은 문서(대표 쪽 기준)는 맨 아래 접힌 묶음으로 (D-35). 지우지 않고 펼쳐 볼 수 있다.
+// 구어체 질문은 점수가 다 낮게 나와 전부 접히기도 한다 → 위에서 MIN_SHOWN건은 항상 보인다
+const MIN_SHOWN = 3;
 function renderDocs(docs) {
-  const main = docs.filter((d) => !d.pages[0].low);
-  const low = docs.filter((d) => d.pages[0].low);
+  const shown = (d, i) => i < MIN_SHOWN || !d.pages[0].low;
+  const main = docs.filter(shown);
+  const low = docs.filter((d, i) => !shown(d, i));
   main.forEach((d) => renderDoc(d));
   if (!low.length) return;
   const wrap = el("li", "low-group");

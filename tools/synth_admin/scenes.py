@@ -53,6 +53,40 @@ SCENES = {
         "a slice of cheesecake and macarons, hands of coworkers holding cups, bright window light, "
         "minimalist Seoul cafe"
     ),
+    # 분기 차담회: 카페마다 분위기·계절 옷차림이 달라야 한다 (2026-11-30). 서 있는 단체 + 탁자 위
+    "cafe_river_group": (
+        "smartphone snapshot of {n} South Korean office workers in summer short-sleeved shirts and "
+        "light blouses standing side by side in front of a huge glass window of a modern riverside "
+        "cafe in Seoul, the Han River and a long bridge visible outside, upper bodies visible, "
+        "smiling at the camera, bright summer afternoon"
+    ),
+    "cafe_river_table": (
+        "overhead smartphone photo of a white marble cafe table with two bowls of Korean patbingsu "
+        "shaved ice topped with red beans and mango, iced americanos, hands of coworkers holding "
+        "spoons, summer daylight from a big window"
+    ),
+    "cafe_book_group": (
+        "smartphone snapshot of {n} South Korean office workers in autumn knit cardigans and trench "
+        "coats standing in a row in a cozy book cafe, tall dark wooden bookshelves behind them full "
+        "of books with plain solid-colored spines, warm yellow pendant lights, upper bodies visible, "
+        "smiling at the camera"
+    ),
+    "cafe_book_table": (
+        "overhead smartphone photo of a dark wooden cafe table with hot lattes with latte art, "
+        "slices of castella sponge cake, a few closed hardcover books with plain covers, hands of "
+        "coworkers holding mugs, warm lamp light, autumn"
+    ),
+    "cafe_bakery_group": (
+        "smartphone snapshot of {n} South Korean office workers in winter padded coats, wool coats "
+        "and scarves standing side by side in a bright bakery cafe with exposed grey concrete walls "
+        "and tall windows, wooden trays of bread on a counter behind them, upper bodies visible, "
+        "smiling at the camera, winter daylight"
+    ),
+    "cafe_bakery_table": (
+        "overhead smartphone photo of a grey concrete cafe table with hot americanos in white mugs, "
+        "croissants and salt butter rolls on a wooden board, hands of coworkers in knit sleeves, "
+        "soft winter window light"
+    ),
     "meeting_room": (
         "a few South Korean public officials wearing {jacket}, standing and talking beside a "
         "conference table with laptops and paper documents in a modern government situation room, "

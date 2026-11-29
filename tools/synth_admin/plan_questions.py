@@ -43,7 +43,8 @@ def full_questions(root: str, specs: list[dict], facts: dict) -> list[dict]:
         if "phone" in f:
             add(f"카톡으로 받은 {name} 최종보 사진", f["phone"])
 
-    for ev in (e for e in EVENTS if e.key != "2024-cafe"):
+    # 차담회는 시험판·hard_questions에서 따로 묻는다 (여기 넣으면 뒤 문항 번호가 밀린다)
+    for ev in (e for e in EVENTS if "-cafe" not in e.key):
         f = facts[ev.key]
         y = int(ev.date[:4])
         when = REL_YEAR.get(y, f"{y}년")
@@ -168,6 +169,13 @@ def hard_questions(root: str, specs: list[dict], facts: dict) -> list[dict]:
                 add("excel", f"지진 때 {hit[2].split()[0]}에서 엘리베이터 갇힘 신고 들어온 기록",
                     s["id"])  # fmt: skip
     add("excel", f"2023년 대피소 지정 현황에서 {r23['shelter_row'][2]} 주소", r23["shelter"])
+
+    # 비슷한 행사 여럿 중 계절로 고르기 (차담회 4번, 봄은 2024-05 하나) — 2026-11-30
+    add("unspecified", "그때 봄즈음에 차담회 있었는데, 차담회 했던 곳 어디지?",
+        "cafe-result", "cafe-plan", "photo-cafe", "photo-cafe2")  # fmt: skip
+    # 연도별 통계 엑셀 넷에서 한 칸씩 (국감 엑셀에도 재난별 재난문자 건수가 있음)
+    add("aggregate", "산불로 인한 재난문자 발송 건수 연도별로 정리해줘",
+        "routine-2026-smsyears-xlsx", *[f"routine-{y}-smsstat-xlsx" for y in (2023, 2024, 2025, 2026)])  # fmt: skip
 
     return [{"id": f"a{n:03d}", "question": t, "type": qt, "answers": [{"doc": d, "pages": []} for d in docs]}
             for n, (qt, t, docs) in enumerate(qs, start=101)]  # fmt: skip
