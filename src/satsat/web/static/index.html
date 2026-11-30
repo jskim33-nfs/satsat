@@ -45,6 +45,14 @@
       </div>
       <div class="answer-grid">
         <div class="answer-text">
+          <!-- 답변을 기다리는 동안: 샅샅이가 돋보기로 근거 줄을 읽으며 형광펜을 긋는다 -->
+          <div id="answer-loading" class="answer-loading" hidden>
+            <div class="reading" aria-hidden="true">
+              <span class="ln"></span><span class="ln"></span><span class="ln"></span>
+              <img class="reader" src="/static/logo.svg" alt="">
+            </div>
+            <p id="answer-loading-msg" class="loading-msg" role="status">근거 자료를 샅샅이 읽는 중…</p>
+          </div>
           <ol id="answer-body" class="answer-body"></ol>
           <div id="answer-cites" class="cites"></div>
         </div>

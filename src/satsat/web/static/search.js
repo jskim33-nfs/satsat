@@ -15,6 +15,28 @@ const tpl = document.getElementById("doc-tpl");
 const answerBox = document.getElementById("answer");
 const answerStatus = document.getElementById("answer-status");
 const answerBody = document.getElementById("answer-body");
+const answerLoading = document.getElementById("answer-loading");
+const answerLoadingMsg = document.getElementById("answer-loading-msg");
+
+// 기다리는 동안 번갈아 보이는 말 (마지막 것은 실제로 하는 일: 문장마다 근거 번호·인용 확인)
+const LOADING_MSGS = [
+  "근거 자료를 샅샅이 읽는 중…",
+  "AI가 열심히 정리 중입니다!",
+  "중요한 문장에 형광펜 긋는 중…",
+  "근거 번호를 하나하나 맞춰 보는 중…",
+];
+let loadingTimer = null;
+function showLoading(on) {
+  clearInterval(loadingTimer);
+  answerLoading.hidden = !on;
+  if (!on) return;
+  let i = 0;
+  answerLoadingMsg.textContent = LOADING_MSGS[0];
+  loadingTimer = setInterval(() => {
+    i = (i + 1) % LOADING_MSGS.length;
+    answerLoadingMsg.textContent = LOADING_MSGS[i];
+  }, 2500);
+}
 const answerCites = document.getElementById("answer-cites");
 const answerFigure = document.getElementById("answer-figure");
 const historyList = document.getElementById("history");
@@ -189,6 +211,7 @@ function renderSentence(s, byN) {
 
 // 최종 답 (검증을 다시 한 결과) — 흘려 받은 문장들을 이것으로 바꿔 그린다
 function renderAnswer(data) {
+  showLoading(false);
   answerBody.replaceChildren();
   answerCites.replaceChildren();
   if (!data.found) {
@@ -225,10 +248,11 @@ async function runAnswer(q) {
   answerBody.replaceChildren();
   answerCites.replaceChildren();
   answerFigure.hidden = true;
-  answerStatus.textContent = "근거를 읽고 답변을 쓰는 중…";
+  answerStatus.textContent = "";
+  showLoading(true);
   let started = false;
   const slow = setTimeout(() => {
-    if (!started && seq === answerSeq) answerStatus.textContent = `근거를 읽고 답변을 쓰는 중… ${SLOW_HINT}`;
+    if (!started && seq === answerSeq) answerStatus.textContent = SLOW_HINT;
   }, 5000);
   const liveCites = new Map();
   try {
@@ -266,6 +290,7 @@ async function runAnswer(q) {
         if (msg.type === "sentence") {
           if (!started) {
             started = true;
+            showLoading(false);
             answerStatus.textContent = "답변을 쓰는 중…";
           }
           for (const c of msg.cites) liveCites.set(c.n, c);
@@ -276,7 +301,10 @@ async function runAnswer(q) {
       }
     }
   } catch (e) {
-    if (seq === answerSeq) answerStatus.textContent = `답변 실패: ${e.message}`;
+    if (seq === answerSeq) {
+      showLoading(false);
+      answerStatus.textContent = `답변 실패: ${e.message}`;
+    }
   } finally {
     clearTimeout(slow);
   }
