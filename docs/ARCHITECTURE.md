@@ -71,7 +71,7 @@
 | 메타 DB | SQLite + SQLCipher (DB 파일 전체 암호화) | [권장] |
 | 파일 암호화 | AES-256-GCM (`cryptography`), 키는 Windows DPAPI/자격 증명 관리자 | [권장] |
 | 로컬 모델 서버 | Ollama (루프백 전용, 표준 라이브러리 HTTP) | [확정] D-18 |
-| 리버스 프록시·HTTPS | Caddy 또는 nginx | [권장] |
+| 외부 공개·HTTPS | Tailscale Funnel (이 PC에서 TLS 종료, 포트 개방 없음, `*.ts.net` 무료 주소) | [확정] D-38 |
 | 자료 갱신 | `cli update` 매일 밤(작업 스케줄러) + 관리 화면 버튼, 끝나면 웹 서버가 색인을 다시 읽음 | [확정] D-29 |
 
 ## 4. 데이터 모델

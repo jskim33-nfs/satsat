@@ -281,6 +281,15 @@
 - 안내: 검색 3초·답변 5초가 지나도 결과가 없으면 "처음 검색하거나 한동안 쓰지 않은 뒤에는 AI 모델을 불러오느라 10~20초쯤 걸릴 수 있습니다"
 - 상태: 확정 (사용자 화면 확인 후)
 
+**D-38 | 2026-11-30 | 외부 공개: Tailscale Funnel (PRD의 Caddy/nginx + 도메인 대신)**
+- 상황: 개인 PC, 검토자 1~2명이 인터넷 브라우저로 접속. 공개 대상은 **행정(합성+공개 보도자료)만** — 화재는 기관 문서가 있어 공개하지 않고 시연 영상(개인정보·민감 정보 모자이크)으로 대신 (사용자 결정)
+- 비교: Caddy+도메인+포트 개방(PRD) — 이 PC에서 TLS 종료지만 공유기 포트 개방·집 IP 노출·통신사 차단 위험 / Cloudflare Tunnel·ngrok — 포트 개방 없음, 그러나 TLS가 업체 서버에서 풀려 검색어·쪽 이미지가 업체를 평문으로 지남(ngrok 무료는 경고 화면·월 전송 약 1GB) / Vercel·Lovable — 클라우드 앱 호스팅이라 GPU 모델·암호화 색인이 이 PC에 있는 구조와 맞지 않음
+- 결정: **Tailscale Funnel** — 무료, 고정 주소 `https://satsat.tail5777d4.ts.net`, 포트 개방 없음, **TLS는 이 PC의 Tailscale이 종료**. `tailscale funnel --bg 8001`(행정 서버), 끄기 `tailscale funnel --https=443 off`. 사용자 승인으로 Tailscale 설치(winget, BSD-3)
+- 확인: 공개 주소 /login 200(유효한 인증서) · 비로그인 API 401 · 암호화 없는 http 연결 없음 · 공개 DNS는 Tailscale 중계 서버(집 IP 안 보임)
+- 코드: 접속자 IP — 루프백에서 온 요청일 때만 X-Forwarded-For 맨 끝 값을 믿음(로그인 실패 제한·속도 제한·감사 로그가 사람별로). 테스트 `test_client_ip_trusts_forwarded_only_from_loopback`
+- 한계: Funnel은 베타·대역폭 제한(비공개 수치), 포트는 443·8443·10000만
+- 상태: 확정
+
 ## 미결정
 
 | Q | 내용 | 후보 |

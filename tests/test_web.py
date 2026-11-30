@@ -358,3 +358,19 @@ def test_rate_limiter_window() -> None:
     assert not rl.allow("u", "x", now=2)
     assert rl.allow("other", "x", now=2)
     assert rl.allow("u", "x", now=61)
+
+
+def test_client_ip_trusts_forwarded_only_from_loopback() -> None:
+    """Tailscale Funnel이 루프백으로 넘겨준 요청만 X-Forwarded-For(맨 끝 값)를 믿는다."""
+    from starlette.requests import Request as StarletteRequest
+
+    from satsat.web.app import _ip
+
+    def req(client: str, fwd: str | None) -> StarletteRequest:
+        headers = [(b"x-forwarded-for", fwd.encode())] if fwd else []
+        return StarletteRequest({"type": "http", "client": (client, 5000), "headers": headers})
+
+    assert _ip(req("127.0.0.1", "203.0.113.9")) == "203.0.113.9"
+    assert _ip(req("127.0.0.1", "10.9.9.9, 203.0.113.9")) == "203.0.113.9"  # 위조 앞값 무시
+    assert _ip(req("198.51.100.7", "203.0.113.9")) == "198.51.100.7"  # 바깥 요청의 머리글은 무시
+    assert _ip(req("127.0.0.1", None)) == "127.0.0.1"

@@ -127,8 +127,16 @@ class LoginBody(BaseModel):
 
 
 def _ip(request: Request) -> str:
-    # 리버스 프록시(Caddy) 도입 시 그 프록시의 X-Forwarded-For만 신뢰하도록 바꾼다
-    return request.client.host if request.client else "unknown"
+    """접속자 IP (로그인 실패 제한·속도 제한·감사 로그). 외부 공개는 이 PC의 Tailscale Funnel이
+    루프백으로 넘겨준다 → 루프백에서 온 요청일 때만 X-Forwarded-For를 믿고, 그 맨 끝 값
+    (프록시가 붙인 값)을 쓴다. 바깥에서 온 요청의 같은 머리글은 무시한다 (위조 방지)."""
+    host = request.client.host if request.client else "unknown"
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd and host in ("127.0.0.1", "::1"):
+        last = fwd.split(",")[-1].strip()
+        if last:
+            return last
+    return host
 
 
 def _cache_get(cache: OrderedDict, key: tuple) -> dict | None:
