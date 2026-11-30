@@ -177,7 +177,8 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
   - [x] 외부 자료 연계: 팩 pack.yaml sources 상태 표시 (리콜 커넥터 추가 전이라 '연결된 외부 자료 없음')
 - [x] 보안 점검 항목 전부 (`SECURITY.md` 7절) — 2026-11-27 `tests/test_security.py` 4개 + 실제 환경 점검 `cli security-scan`
 - [x] HTTPS·주소 — Tailscale Funnel `https://satsat.tail5777d4.ts.net` (행정 서버 먼저, 2026-11-30, D-38). 화재는 공개하지 않고 시연 영상(개인정보·민감 정보 모자이크)으로 대신
-- [ ] 검토자 계정 발급 · PC를 켜면 웹 서버 자동 실행 · 출품 즈음 모델 상주(keep_alive)
+- [x] 검토자 계정 발급(tester01, 화재·행정) · PC에 로그인하면 웹 서버 자동 실행·죽으면 다시 (2026-11-30)
+- [ ] 출품 즈음 모델 상주(keep_alive) · 무인 재부팅 대비 Windows 자동 로그인 여부 결정
 - [ ] 화재 시연 영상 (개인정보·민감 정보 모자이크)
 - [~] 워터마크·민감 이미지 흐림·피드백 버튼 [P1]
   - [x] 워터마크 (2026-11-27): 원본 보기 쪽 이미지에 '열람자 · 시각'을 옅게 비스듬히 반복 (보여 줄 때 메모리에서, 저장본은 그대로, 썸네일 제외, no-store). `SATSAT_WATERMARK`

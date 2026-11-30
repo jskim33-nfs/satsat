@@ -232,6 +232,7 @@ satsat/
 | 일 | 방법 | 근거 |
 |---|---|---|
 | 자료 갱신 | 매일 02:00 작업 스케줄러 `satsat-update`(`scripts/register_update_task.ps1`) · 관리 화면 '지금 갱신' · `cli update`. 변환·추출 → OCR → 그림 설명 → 임베딩, 바뀐 것만. 한 번에 하나 | D-29 |
+| 웹 서버 자동 실행 | 로그인하면 작업 스케줄러 `satsat-web-fire`(8000)·`satsat-web-admin`(8001)이 `scripts/serve_forever.py`로 띄움, 죽으면 다시(Ollama가 늦게 떠도 기다림). 등록 `scripts/register_web_task.ps1 -StartNow`, 지우기 `-Remove`. 공개 주소는 Tailscale Funnel(D-38), Tailscale DNS(MagicDNS)는 끔 — hosts 파일을 고쳐 백신이 경고 | D-38 |
 | 검색 반영 | 웹 서버가 1분마다 끝난 갱신을 확인해 색인을 따로 읽어 바꿔 끼움 (재시작 불필요) | D-29 |
 | 관리 화면 `/admin` | 관리자만: 갱신 진행·기록, 자료 현황, 점검 목록(실패·품질 의심·OCR 일치도 낮음, 파일 이름은 이 화면에만), 같은 내용 묶음 빼기·되돌리기, 외부 자료 연계 상태 | — |
 | 다시 변환 | `cli reconvert --mismatch | --sha` 후 update | — |
