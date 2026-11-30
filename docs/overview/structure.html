@@ -1,0 +1,485 @@
+<meta charset="utf-8">
+<title>샅샅 구조 안내</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* 레이아웃: 한 줄짜리 본문 기둥(약 46rem) 안에 넓은 그림만 기둥 밖으로 조금 넓게. 샅샅 화면과 같은 색 — 남색 잉크·노란 형광펜 */
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --ink: #16202b;
+  --muted: #566272;
+  --line: #d6dde6;
+  --navy: #1e4c8a;
+  --mark: #ffe14d;
+  --mark-soft: #fff3b3;
+  --on-mark: #16202b;
+  --font-body: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-display: "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Cascadia Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10151c; --surface: #18202a; --ink: #e5eaf0; --muted: #9ba7b5; --line: #2d3947;
+    --navy: #93b5ec; --mark: #ffd93d; --mark-soft: rgba(255, 217, 61, 0.16); --on-mark: #16202b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10151c; --surface: #18202a; --ink: #e5eaf0; --muted: #9ba7b5; --line: #2d3947;
+  --navy: #93b5ec; --mark: #ffd93d; --mark-soft: rgba(255, 217, 61, 0.16); --on-mark: #16202b;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.75; }
+.wrap { max-width: 50rem; margin: 0 auto; padding-block: 2.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.3; }
+h1 { font-size: clamp(2rem, 6vw, 2.8rem); font-weight: 900; letter-spacing: -0.04em; margin: 0 0 0.6rem; }
+h1 .stk { display: inline-block; background: var(--ink); color: var(--mark); padding: 0.05em 0.35em 0.12em; border-radius: 0.3em; transform: rotate(-2deg); margin-right: 0.15em; }
+h2 { font-size: 1.5rem; font-weight: 900; letter-spacing: -0.03em; margin: 3.2rem 0 0.8rem; }
+h2 .hl { background: linear-gradient(transparent 62%, var(--mark) 62%); padding: 0 0.1em; }
+h3 { font-size: 1.1rem; font-weight: 700; margin: 1.8rem 0 0.5rem; }
+p { margin: 0 0 1rem; }
+.lede { font-size: 1.12rem; color: var(--ink); max-width: 40rem; }
+.muted { color: var(--muted); }
+.small { font-size: 0.9rem; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+a { color: var(--navy); }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+/* 목차 */
+.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 0.5rem; margin: 1.6rem 0 0; padding: 0; list-style: none; }
+.toc a { display: inline-block; padding: 0.2rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: var(--ink); background: var(--surface); font-size: 0.9rem; }
+.toc a:hover { border-color: var(--ink); }
+
+/* 숫자 */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.9rem 1rem; min-width: 0; }
+.stat b { display: block; font-size: 1.6rem; font-weight: 900; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat span { font-size: 0.86rem; color: var(--muted); }
+
+/* 그림 */
+figure { margin: 1.4rem 0 1.8rem; }
+.fig-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+.fig-scroll svg { display: block; width: 100%; min-width: 46rem; height: auto; color: var(--ink); }
+figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 0.6rem; }
+svg text { fill: currentColor; font-family: var(--font-body); }
+svg .t-main { font-size: 14px; font-weight: 700; }
+svg .t-sub { font-size: 11.5px; fill: var(--muted); }
+svg .t-edge { font-size: 11px; fill: var(--muted); }
+svg .box { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; }
+svg .box-soft { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+svg .box-key { fill: var(--mark); stroke: var(--ink); stroke-width: 1.5; }
+svg .on-mark { fill: var(--on-mark); }
+svg .edge { stroke: var(--ink); stroke-width: 1.4; fill: none; }
+svg .edge-dim { stroke: var(--muted); stroke-width: 1.3; fill: none; stroke-dasharray: 5 4; }
+svg .zone { fill: none; stroke: var(--navy); stroke-width: 1.5; stroke-dasharray: 6 5; }
+svg .t-zone { font-size: 12px; font-weight: 700; fill: var(--navy); }
+svg .arrowhead { fill: var(--ink); }
+svg .arrowhead-dim { fill: var(--muted); }
+
+/* 요소 설명 */
+.parts { display: grid; gap: 0.75rem; margin: 0.8rem 0 0; }
+.part { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.95rem 1.1rem; min-width: 0; }
+.part h4 { margin: 0 0 0.25rem; font-size: 1.02rem; font-weight: 700; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.part h4 .ref { font-size: 0.78rem; font-weight: 500; color: var(--muted); }
+.part p { margin: 0.2rem 0 0; font-size: 0.95rem; }
+.part .why { color: var(--muted); }
+.part .why b { color: var(--ink); font-weight: 700; }
+
+/* 표 */
+.tbl { overflow-x: auto; margin: 0.8rem 0 1.2rem; }
+table { border-collapse: collapse; width: 100%; min-width: 34rem; font-size: 0.93rem; background: var(--surface); }
+th, td { border: 1px solid var(--line); padding: 0.5rem 0.7rem; text-align: left; vertical-align: top; }
+th { background: var(--bg); font-weight: 700; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 질문과 답 */
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.75rem 1rem; margin: 0.5rem 0; }
+summary { cursor: pointer; font-weight: 700; }
+details p { margin: 0.6rem 0 0; font-size: 0.96rem; }
+
+.note { border-left: 4px solid var(--mark); background: var(--mark-soft); padding: 0.8rem 1rem; border-radius: 0 8px 8px 0; margin: 1rem 0; font-size: 0.96rem; }
+dl.terms { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.45rem 1rem; margin: 0.8rem 0; font-size: 0.95rem; }
+dl.terms dt { font-weight: 700; }
+dl.terms dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { dl.terms { grid-template-columns: 1fr; } dl.terms dd { margin-bottom: 0.5rem; } }
+footer { margin-top: 3.5rem; font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 1rem; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+
+<div class="wrap">
+<header>
+  <h1><span class="stk">샅샅</span>은 이렇게 돌아갑니다</h1>
+  <p class="lede">흩어진 한글·PPT·PDF·엑셀·사진을 한곳에 모아 <b>문장으로 물으면 찾아 주고</b>, AI가 답할 때는 <b>어느 문서 몇 쪽에 근거했는지</b>를 붙여 원본 쪽 이미지까지 바로 열어 주는 검색 시스템입니다. 모든 처리는 이 PC 한 대 안에서 끝나고, 자료와 질문은 밖으로 나가지 않습니다.</p>
+  <ul class="toc" aria-label="차례">
+    <li><a href="#big">한눈에</a></li>
+    <li><a href="#ingest">자료 넣기</a></li>
+    <li><a href="#search">찾기·답하기</a></li>
+    <li><a href="#run">어디서 돌아가나</a></li>
+    <li><a href="#parts">요소별 설명</a></li>
+    <li><a href="#guard">보안</a></li>
+    <li><a href="#pack">다른 업무로 넓히기</a></li>
+    <li><a href="#numbers">지금 성능</a></li>
+    <li><a href="#qa">자주 받을 질문</a></li>
+    <li><a href="#terms">용어 풀이</a></li>
+  </ul>
+</header>
+
+<section id="big">
+  <h2><span class="hl">한눈에</span></h2>
+  <p>샅샅은 크게 <b>두 흐름</b>으로 나뉩니다.</p>
+  <div class="parts">
+    <div class="part"><h4>① 자료 넣기 <span class="ref">매일 밤 2시, 바뀐 파일만</span></h4>
+      <p>원본 폴더의 파일을 PDF와 쪽 이미지로 바꾸고, 글·표·사진 설명을 뽑아 두 가지 색인(낱말 색인, 뜻 색인)을 만든 뒤 전부 암호화해 저장합니다. 사람이 하는 일은 폴더에 파일을 넣는 것뿐입니다.</p></div>
+    <div class="part"><h4>② 찾기·답하기 <span class="ref">질문할 때마다, 몇 초 안에</span></h4>
+      <p>질문을 받으면 세 가지 방법으로 동시에 찾고 순위를 합칩니다. 화면에는 관련 높은 순서로 결과를 보이고, AI는 상위 근거만 읽고 문장마다 근거 번호를 붙여 답합니다. 프로그램이 그 근거를 한 번 더 확인합니다.</p></div>
+  </div>
+  <div class="note">비유하자면 <b>①은 사서가 밤새 책을 읽고 색인 카드를 만드는 일</b>, <b>②는 손님 질문에 색인 카드로 책을 찾아 해당 쪽을 펼쳐 보여 주는 일</b>입니다. AI는 펼쳐 준 쪽 안에서만 요약하고, 없는 내용은 "자료에서 확인되지 않음"이라고 답합니다.</div>
+</section>
+
+<section id="ingest">
+  <h2><span class="hl">① 자료 넣기</span></h2>
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 980 250" role="img" aria-label="자료 넣기 흐름: 원본 폴더에서 바뀐 파일만 골라 PDF와 쪽 이미지로 바꾸고, 글과 표와 사진 설명을 뽑아, 낱말 색인과 뜻 색인을 만든 뒤 암호화 저장소에 넣는다. 원본 폴더는 읽기만 한다.">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
+        </defs>
+        <!-- 상자 다섯 개: x=10,208,406,604,802 너비 168 -->
+        <rect class="box-soft" x="10" y="40" width="168" height="72" rx="10"/>
+        <text class="t-main" x="94" y="70" text-anchor="middle">원본 폴더</text>
+        <text class="t-sub" x="94" y="92" text-anchor="middle">한글·PPT·PDF·엑셀·사진</text>
+
+        <rect class="box" x="208" y="40" width="168" height="72" rx="10"/>
+        <text class="t-main" x="292" y="70" text-anchor="middle">변환</text>
+        <text class="t-sub" x="292" y="92" text-anchor="middle">PDF + 쪽 이미지</text>
+
+        <rect class="box" x="406" y="40" width="168" height="72" rx="10"/>
+        <text class="t-main" x="490" y="70" text-anchor="middle">뽑기</text>
+        <text class="t-sub" x="490" y="92" text-anchor="middle">글·표·엑셀 행·발표 노트</text>
+
+        <rect class="box" x="604" y="40" width="168" height="72" rx="10"/>
+        <text class="t-main" x="688" y="70" text-anchor="middle">색인 만들기</text>
+        <text class="t-sub" x="688" y="92" text-anchor="middle">낱말 색인 + 뜻 색인</text>
+
+        <rect class="box-key" x="802" y="40" width="168" height="72" rx="10"/>
+        <text class="t-main on-mark" x="886" y="70" text-anchor="middle">암호화 저장소</text>
+        <text class="t-sub on-mark" x="886" y="92" text-anchor="middle">DB·이미지·벡터 전부</text>
+
+        <!-- 화살표 -->
+        <line class="edge" x1="178" y1="76" x2="206" y2="76" marker-end="url(#a1)"/>
+        <line class="edge" x1="376" y1="76" x2="404" y2="76" marker-end="url(#a1)"/>
+        <line class="edge" x1="574" y1="76" x2="602" y2="76" marker-end="url(#a1)"/>
+        <line class="edge" x1="772" y1="76" x2="800" y2="76" marker-end="url(#a1)"/>
+        <text class="t-edge" x="192" y="30" text-anchor="middle">바뀐 것만</text>
+
+        <!-- 아래: 보조 단계 -->
+        <rect class="box-soft" x="406" y="160" width="168" height="62" rx="10"/>
+        <text class="t-main" x="490" y="186" text-anchor="middle">글 없는 쪽 읽기</text>
+        <text class="t-sub" x="490" y="206" text-anchor="middle">스캔 OCR · 사진 설명(AI)</text>
+        <line class="edge-dim" x1="490" y1="160" x2="490" y2="114" marker-end="url(#a1)"/>
+
+        <rect class="box-soft" x="604" y="160" width="168" height="62" rx="10"/>
+        <text class="t-main" x="688" y="186" text-anchor="middle">같은 내용 묶기</text>
+        <text class="t-sub" x="688" y="206" text-anchor="middle">PPT본·PDF본을 한 카드로</text>
+        <line class="edge-dim" x1="688" y1="160" x2="688" y2="114" marker-end="url(#a1)"/>
+
+        <text class="t-sub" x="94" y="140" text-anchor="middle">읽기만 함 (원본 그대로)</text>
+      </svg>
+    </div>
+    <figcaption>자료 넣기는 매일 밤 저절로 돌고, 새로 들어오거나 바뀐 파일만 다시 처리합니다. 점선은 일부 쪽에만 필요한 보조 단계입니다.</figcaption>
+  </figure>
+
+  <p><b>왜 모든 파일을 PDF로 바꾸나.</b> 한글·PPT·엑셀은 쪽 나눔이 프로그램마다 달라서 "몇 쪽"이 흔들립니다. 원래 프로그램(한글·PowerPoint)으로 PDF를 만들어 쪽 번호를 원본과 같게 맞추고, 그 PDF를 기준으로 글을 뽑고 쪽 이미지를 그립니다. 그래서 답변의 "근거 3쪽"을 누르면 원본의 3쪽이 그대로 열립니다.</p>
+  <p><b>글이 없는 쪽은 AI가 읽습니다.</b> 스캔한 공문은 AI(gemma)가 글자를 읽고, Windows 글자 인식으로 한 번 더 맞춰 봐서 차이가 크면 점검 목록에 올립니다. 사진·그래프가 있는 쪽은 AI가 "무엇을 찍은 사진인지"를 글로 적어 두어, 사진도 말로 찾을 수 있습니다.</p>
+</section>
+
+<section id="search">
+  <h2><span class="hl">② 찾기·답하기</span></h2>
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1000 380" role="img" aria-label="찾기와 답하기 흐름: 질문을 용어 사전으로 넓힌 뒤 낱말 검색, 뜻 검색, 파일과 폴더 이름 검색을 함께 돌리고 순위를 합친다. 화면용 결과는 재정렬 모델로 다시 줄을 세우고 관련 낮은 것은 접는다. 답변용은 합친 순위의 상위 근거를 AI가 읽고 문장마다 근거를 달면 프로그램이 확인해서 보여 준다.">
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
+        </defs>
+        <!-- 질문 -->
+        <rect class="box-key" x="10" y="160" width="110" height="64" rx="10"/>
+        <text class="t-main on-mark" x="65" y="188" text-anchor="middle">질문</text>
+        <text class="t-sub on-mark" x="65" y="208" text-anchor="middle">글 · 음성</text>
+        <!-- 넓히기 -->
+        <rect class="box" x="150" y="160" width="134" height="64" rx="10"/>
+        <text class="t-main" x="217" y="188" text-anchor="middle">질문 넓히기</text>
+        <text class="t-sub" x="217" y="208" text-anchor="middle">용어 사전·표기 변형</text>
+        <line class="edge" x1="120" y1="192" x2="148" y2="192" marker-end="url(#a2)"/>
+        <!-- 세 갈래 검색 -->
+        <rect class="box" x="320" y="60" width="160" height="56" rx="10"/>
+        <text class="t-main" x="400" y="84" text-anchor="middle">낱말 검색</text>
+        <text class="t-sub" x="400" y="103" text-anchor="middle">형태소 분석 · BM25</text>
+        <rect class="box" x="320" y="164" width="160" height="56" rx="10"/>
+        <text class="t-main" x="400" y="188" text-anchor="middle">뜻 검색</text>
+        <text class="t-sub" x="400" y="207" text-anchor="middle">임베딩 (말이 달라도)</text>
+        <rect class="box" x="320" y="268" width="160" height="56" rx="10"/>
+        <text class="t-main" x="400" y="292" text-anchor="middle">이름 검색</text>
+        <text class="t-sub" x="400" y="311" text-anchor="middle">파일·폴더 이름</text>
+        <path class="edge" d="M284,192 C300,192 300,88 318,88" marker-end="url(#a2)"/>
+        <line class="edge" x1="284" y1="192" x2="318" y2="192" marker-end="url(#a2)"/>
+        <path class="edge" d="M284,192 C300,192 300,296 318,296" marker-end="url(#a2)"/>
+        <!-- 합치기 -->
+        <rect class="box" x="516" y="160" width="124" height="64" rx="10"/>
+        <text class="t-main" x="578" y="188" text-anchor="middle">순위 합치기</text>
+        <text class="t-sub" x="578" y="208" text-anchor="middle">RRF</text>
+        <path class="edge" d="M480,88 C498,88 498,192 514,192" marker-end="url(#a2)"/>
+        <line class="edge" x1="480" y1="192" x2="514" y2="192" marker-end="url(#a2)"/>
+        <path class="edge" d="M480,296 C498,296 498,192 514,192" marker-end="url(#a2)"/>
+        <!-- 화면용 -->
+        <rect class="box" x="684" y="60" width="140" height="64" rx="10"/>
+        <text class="t-main" x="754" y="88" text-anchor="middle">재정렬</text>
+        <text class="t-sub" x="754" y="108" text-anchor="middle">질문과 쪽을 함께 읽고</text>
+        <rect class="box-key" x="852" y="60" width="138" height="64" rx="10"/>
+        <text class="t-main on-mark" x="921" y="88" text-anchor="middle">검색 결과</text>
+        <text class="t-sub on-mark" x="921" y="108" text-anchor="middle">관련 낮은 건 접음</text>
+        <path class="edge" d="M640,192 C662,192 662,92 682,92" marker-end="url(#a2)"/>
+        <text class="t-edge" x="664" y="140" text-anchor="end">화면용</text>
+        <line class="edge" x1="824" y1="92" x2="850" y2="92" marker-end="url(#a2)"/>
+        <!-- 답변용 -->
+        <rect class="box" x="684" y="268" width="140" height="64" rx="10"/>
+        <text class="t-main" x="754" y="296" text-anchor="middle">근거 묶음</text>
+        <text class="t-sub" x="754" y="316" text-anchor="middle">상위 쪽 + 표 합계</text>
+        <rect class="box-key" x="852" y="268" width="138" height="64" rx="10"/>
+        <text class="t-main on-mark" x="921" y="296" text-anchor="middle">AI 답변</text>
+        <text class="t-sub on-mark" x="921" y="316" text-anchor="middle">문장마다 근거 확인</text>
+        <path class="edge" d="M640,192 C662,192 662,300 682,300" marker-end="url(#a2)"/>
+        <text class="t-edge" x="664" y="250" text-anchor="end">답변용</text>
+        <line class="edge" x1="824" y1="300" x2="850" y2="300" marker-end="url(#a2)"/>
+        <text class="t-sub" x="921" y="352" text-anchor="middle">만들어지는 대로 표시</text>
+      </svg>
+    </div>
+    <figcaption>한 질문이 세 갈래로 동시에 찾아지고, 합친 순위가 화면용과 답변용으로 나뉩니다. 답변용은 재정렬을 거치지 않습니다(거치면 근거 정확도가 떨어져서).</figcaption>
+  </figure>
+
+  <h3>왜 세 갈래로 찾나</h3>
+  <p><b>낱말 검색</b>은 "용융흔"처럼 정확한 전문용어에 강하고, <b>뜻 검색</b>은 "배터리가 갑자기 뜨거워져 불난 사례"처럼 자료와 다른 말로 물어도 찾습니다. <b>이름 검색</b>은 "작년 국감 엑셀"처럼 파일 이름에 답이 있는 경우를 잡습니다. 셋은 점수 척도가 달라 점수를 그대로 더하지 않고, <b>각자 매긴 순위</b>만 합칩니다(RRF). 어느 한쪽이 놓쳐도 다른 쪽이 건져 올립니다.</p>
+
+  <h3>질문 넓히기</h3>
+  <p>질문 속 낱말을 용어 사전(화재 분야 표제어 172개)으로 넓힙니다. 예를 들어 "열폭주"를 물으면 같은 뜻의 영문·약어도 함께 찾습니다. 질문에 "사진"이 있으면 사진 파일을, "작년"이 있으면 그 해 자료를, "전부"가 있으면 같은 폴더의 자료를 더 챙깁니다.</p>
+
+  <h3>AI 답변이 지어내지 않게 하는 장치</h3>
+  <ol>
+    <li>AI에는 검색으로 고른 <b>근거 쪽만</b> 줍니다. 일반 지식으로 채우지 말라고 지시합니다.</li>
+    <li>AI는 문장마다 근거 번호를 달아야 합니다. <b>번호가 없거나 없는 번호면 그 문장은 버립니다.</b></li>
+    <li>"원문 인용"이라고 한 문장은 근거에 <b>글자 그대로</b> 있어야 합니다. 거의 같으면 원문으로 바로잡고, 다르면 "AI 요약"으로 낮춰 표시합니다.</li>
+    <li>엑셀 합계처럼 계산이 필요한 질문은 <b>프로그램이 표를 직접 더한 값</b>을 근거로 줍니다(AI에게 덧셈을 맡기지 않음).</li>
+    <li>근거가 모자라면 "자료에서 확인되지 않음"이라고 답합니다.</li>
+  </ol>
+</section>
+
+<section id="run">
+  <h2><span class="hl">어디서 돌아가나</span></h2>
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1000 360" role="img" aria-label="실행 구조: 휴대폰이나 PC 브라우저는 HTTPS로 Tailscale 중계 서버를 거쳐 이 PC에 닿는다. 중계 서버는 암호화된 내용을 볼 수 없다. 이 PC 안에서 Tailscale이 암호를 풀어 웹 서버에 넘기고, 웹 서버는 이 PC 안의 AI 모델들과 암호화 저장소만 쓴다. 바깥으로 나가는 연결은 리콜 정보 동기화 하나뿐이다.">
+        <defs>
+          <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
+          <marker id="a3d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead-dim"/></marker>
+        </defs>
+        <!-- 바깥 -->
+        <rect class="box-soft" x="10" y="148" width="120" height="70" rx="10"/>
+        <text class="t-main" x="70" y="178" text-anchor="middle">브라우저</text>
+        <text class="t-sub" x="70" y="198" text-anchor="middle">휴대폰 · PC</text>
+        <rect class="box-soft" x="170" y="148" width="130" height="70" rx="10"/>
+        <text class="t-main" x="235" y="178" text-anchor="middle">Tailscale 중계</text>
+        <text class="t-sub" x="235" y="198" text-anchor="middle">내용은 못 봄</text>
+        <line class="edge" x1="130" y1="183" x2="168" y2="183" marker-end="url(#a3)" marker-start="url(#a3)"/>
+        <line class="edge" x1="300" y1="183" x2="356" y2="183" marker-end="url(#a3)" marker-start="url(#a3)"/>
+        <text class="t-edge" x="150" y="168" text-anchor="middle">HTTPS</text>
+        <text class="t-edge" x="328" y="168" text-anchor="middle">암호화된 채로</text>
+
+        <!-- 이 PC -->
+        <rect class="zone" x="345" y="14" width="645" height="332" rx="16"/>
+        <text class="t-zone" x="365" y="38">이 PC (RTX 5090) — 모든 처리가 여기서</text>
+
+        <rect class="box" x="370" y="148" width="120" height="70" rx="10"/>
+        <text class="t-main" x="430" y="178" text-anchor="middle">Tailscale</text>
+        <text class="t-sub" x="430" y="198" text-anchor="middle">암호 풀기</text>
+
+        <rect class="box-key" x="530" y="128" width="160" height="110" rx="10"/>
+        <text class="t-main on-mark" x="610" y="160" text-anchor="middle">웹 서버</text>
+        <text class="t-sub on-mark" x="610" y="182" text-anchor="middle">화재 8000 · 행정 8001</text>
+        <text class="t-sub on-mark" x="610" y="200" text-anchor="middle">로그인 · 감사 기록</text>
+        <text class="t-sub on-mark" x="610" y="218" text-anchor="middle">죽으면 다시 켜짐</text>
+        <line class="edge" x1="490" y1="183" x2="528" y2="183" marker-end="url(#a3)"/>
+
+        <!-- 모델들 -->
+        <rect class="box" x="740" y="56" width="230" height="58" rx="10"/>
+        <text class="t-main" x="855" y="80" text-anchor="middle">Ollama</text>
+        <text class="t-sub" x="855" y="99" text-anchor="middle">답변 AI gemma · 질문 임베딩</text>
+        <rect class="box" x="740" y="128" width="230" height="44" rx="10"/>
+        <text class="t-main" x="855" y="155" text-anchor="middle">재정렬 모델 (GPU)</text>
+        <rect class="box" x="740" y="186" width="230" height="44" rx="10"/>
+        <text class="t-main" x="855" y="213" text-anchor="middle">음성 인식 Whisper (GPU)</text>
+        <rect class="box" x="740" y="248" width="230" height="58" rx="10"/>
+        <text class="t-main" x="855" y="272" text-anchor="middle">암호화 저장소</text>
+        <text class="t-sub" x="855" y="291" text-anchor="middle">키는 Windows 자격 증명에</text>
+
+        <path class="edge" d="M690,150 C715,150 715,85 738,85" marker-end="url(#a3)"/>
+        <line class="edge" x1="690" y1="160" x2="738" y2="150" marker-end="url(#a3)"/>
+        <line class="edge" x1="690" y1="200" x2="738" y2="208" marker-end="url(#a3)"/>
+        <path class="edge" d="M690,226 C715,226 715,277 738,277" marker-end="url(#a3)"/>
+
+        <!-- 바깥 연결: 리콜 -->
+        <line class="edge-dim" x1="610" y1="238" x2="610" y2="330" marker-end="url(#a3d)"/>
+        <text class="t-edge" x="620" y="300">유일한 바깥 연결:</text>
+        <text class="t-edge" x="620" y="316">공공 리콜 정보 받아오기(예정)</text>
+      </svg>
+    </div>
+    <figcaption>브라우저와 이 PC 사이 구간은 처음부터 끝까지 암호화되고, 중계 서버는 통로 역할만 합니다. AI 모델은 모두 이 PC 안에 있어서 질문과 자료가 외부 AI 회사로 가지 않습니다.</figcaption>
+  </figure>
+  <p><b>운영은 저절로.</b> PC에 로그인하면 웹 서버 두 개가 자동으로 켜지고, 꺼지면 다시 켜집니다. Ollama가 업데이트 뒤 꺼져 있어도 1분 안에 다시 켭니다. 매일 밤 2시에 바뀐 자료를 처리하고, 끝나면 웹 서버가 재시작 없이 새 색인으로 바꿔 끼웁니다.</p>
+  <p><b>GPU 메모리 나눠 쓰기.</b> 32GB 안에 답변 AI(약 23.5GB), 재정렬(서버당 1.1~1.8GB), 음성 인식(약 1.5~1.9GB)이 같이 들어갑니다. 넘치면 오류 없이 4~5배 느려지기 때문에, 재정렬 모델을 반정밀도로 줄이고 질문 임베딩은 CPU에서 돌립니다. 관리 화면의 'AI 모델 대기 시간'으로 모델을 얼마나 오래 올려 둘지 정합니다.</p>
+</section>
+
+<section id="parts">
+  <h2><span class="hl">요소별 설명</span></h2>
+  <p class="muted small">괄호 안 번호(D-숫자)는 결정 기록(<code>docs/DECISIONS.md</code>)의 항목입니다. 왜 그렇게 정했는지와 비교한 다른 방법이 거기에 있습니다.</p>
+
+  <h3>자료 넣기</h3>
+  <div class="parts">
+    <div class="part"><h4>파일 찾기·바뀐 것 알아내기 <span class="ref">ingest</span></h4>
+      <p>원본 폴더를 훑어 크기·수정 시각이 달라진 파일만 지문(SHA-256)을 다시 계산합니다. 지문이 같으면 다시 처리하지 않고, 중간에 꺼져도 남은 것부터 이어서 합니다.</p>
+      <p class="why"><b>왜</b> 수천 개 파일을 매일 처음부터 처리하면 몇 시간이 걸립니다. 원본 폴더는 읽기만 해서 원본은 절대 바뀌지 않습니다(증거 무결성).</p></div>
+    <div class="part"><h4>변환 <span class="ref">convert · D-12</span></h4>
+      <p>한글 파일은 한글 프로그램, PPT는 PowerPoint로 PDF를 만들고, PDF에서 쪽 이미지를 그립니다. 쪽 수가 원본과 다르면 점검 목록에 올립니다.</p>
+      <p class="why"><b>왜</b> 원래 프로그램이 그려야 글꼴·쪽 나눔이 원본과 같습니다. 무료 변환기는 한글 파일을 깨뜨리는 경우가 있었습니다.</p></div>
+    <div class="part"><h4>글·표 뽑기 <span class="ref">extract · D-15</span></h4>
+      <p>PDF의 글자층에서 쪽별 글을 뽑고, 제목 계층·표·PPT 발표자 노트를 함께 챙깁니다. 엑셀은 한 행을 "열 이름: 값" 한 조각으로 만들어 표 속 숫자도 찾을 수 있게 합니다.</p></div>
+    <div class="part"><h4>글 없는 쪽 읽기 (OCR·사진 설명) <span class="ref">D-20 · D-26</span></h4>
+      <p>스캔 쪽은 AI가 글자를 읽고 Windows 글자 인식과 맞춰 봅니다. 그림이 8% 넘게 차지하는 쪽은 AI가 그림을 글로 설명해 둡니다(화면에 "그림 설명(AI)"로 구분).</p></div>
+    <div class="part"><h4>같은 내용 묶기 <span class="ref">D-25 · D-28</span></h4>
+      <p>같은 내용의 PPT본·PDF본·수정본을 찾아 결과에서 한 카드로 묶습니다. 관리 화면에서 잘못 묶인 것을 풀 수 있습니다.</p>
+      <p class="why"><b>왜</b> 같은 자료가 다섯 판이면 상위 5개를 한 자료가 다 차지합니다.</p></div>
+    <div class="part"><h4>낱말 색인 <span class="ref">Kiwi 형태소 · BM25</span></h4>
+      <p>한국어 형태소 분석기로 "리튬이온배터리"를 "리튬·이온·배터리"로도 쪼개 색인합니다. 그래서 띄어쓰기나 조사가 달라도, 음성 인식이 한 글자 틀려도 나머지 낱말로 찾습니다.</p></div>
+    <div class="part"><h4>뜻 색인 <span class="ref">Qwen3-Embedding · D-22</span></h4>
+      <p>글 조각마다 뜻을 숫자 2,560개로 바꿔 저장합니다(임베딩). 질문도 같은 방식으로 바꿔 가장 가까운 조각을 찾습니다.</p></div>
+    <div class="part"><h4>암호화 저장소 <span class="ref">store · D-18</span></h4>
+      <p>DB는 파일 전체를 암호화(SQLCipher)하고, 쪽 이미지·PDF·벡터는 AES-256으로 암호화합니다. 키는 Windows 자격 증명 관리자에 두어 데이터 폴더만 복사해 가서는 열 수 없습니다.</p></div>
+  </div>
+
+  <h3>찾기·답하기</h3>
+  <div class="parts">
+    <div class="part"><h4>질문 넓히기 <span class="ref">용어 사전 · D-27 · D-31~33</span></h4>
+      <p>용어 사전으로 동의어·약어를 더하고, 자료에 실제로 있는 다른 표기(리프레시/리프레쉬)도 함께 찾습니다. "사진", "작년", "전부" 같은 말에서 의도를 읽어 해당 자료를 더 챙깁니다.</p></div>
+    <div class="part"><h4>순위 합치기 <span class="ref">RRF · D-28</span></h4>
+      <p>세 검색이 매긴 순위를 "1위는 크게, 아래로 갈수록 작게" 점수로 바꿔 더합니다. 가중치는 낱말 1.0, 이름 1.0, 뜻 1.5입니다.</p></div>
+    <div class="part"><h4>재정렬 <span class="ref">bge-reranker · D-35 · D-41</span></h4>
+      <p>상위 30쪽을 별도 모델이 질문과 함께 다시 읽어 순서를 다듬습니다. 관련이 낮아 보이는 결과는 지우지 않고 "관련이 낮을 수 있는 결과"로 접어 둡니다. 화면에만 쓰고 답변 근거 고르기에는 쓰지 않습니다.</p></div>
+    <div class="part"><h4>근거 묶음·표 계산 <span class="ref">D-34</span></h4>
+      <p>상위 쪽을 문서당 몇 쪽씩만 골라 AI에게 줍니다. "합계·전체" 같은 질문이면 프로그램이 엑셀 표를 직접 더한 값을 맨 앞 근거로 붙입니다.</p></div>
+    <div class="part"><h4>AI 답변과 검증 <span class="ref">gemma4 31b · D-23 · D-37</span></h4>
+      <p>AI가 문장마다 근거 번호를 단 정해진 형식으로 답하면, 프로그램이 번호와 인용을 확인합니다. 확인을 마친 문장부터 화면에 한 줄씩 흘려 보여 줘서 첫 문장이 약 1.5초에 나옵니다.</p></div>
+    <div class="part"><h4>말로 검색 <span class="ref">Whisper · D-39</span></h4>
+      <p>마이크 버튼을 누르고 말하면, 말이 끝난 뒤 저절로 멈추고 이 PC에서 글로 바꿔 바로 검색합니다(약 0.25초). 용어 사전을 힌트로 줘서 전문용어를 더 잘 알아듣습니다. 음성은 저장하지 않습니다.</p></div>
+  </div>
+
+  <h3>화면·운영</h3>
+  <div class="parts">
+    <div class="part"><h4>웹 화면 <span class="ref">web · D-19</span></h4>
+      <p>검색 화면(답변 + 결과 카드), 원본 확인 화면(쪽 이미지·앞뒤 쪽·관련 글), 관리 화면(갱신·점검 목록·묶음·AI 대기 시간)이 있습니다. 휴대폰에서도 맞춰 보입니다.</p></div>
+    <div class="part"><h4>외부 공개 <span class="ref">Tailscale Funnel · D-38</span></h4>
+      <p>공유기 설정 없이 고정 주소(<code>satsat.tail5777d4.ts.net</code>)로 엽니다. 암호화는 이 PC에서 풀려 중계 업체가 내용을 볼 수 없습니다. 명령 한 줄로 닫을 수 있습니다.</p></div>
+    <div class="part"><h4>자동 실행·지킴이 <span class="ref">작업 스케줄러</span></h4>
+      <p>로그인하면 웹 서버가 켜지고, 죽으면 다시 켜고, Ollama가 꺼져 있으면 다시 켭니다. 매일 밤 2시 자료 갱신도 작업 스케줄러가 돌립니다.</p></div>
+    <div class="part"><h4>평가 <span class="ref">eval · EVALUATION.md</span></h4>
+      <p>정답을 아는 질문 묶음(화재 44문항, 행정 123문항)으로 검색·답변 품질을 숫자로 잽니다. 무엇을 바꿀 때마다 다시 재서, 화재 점수가 떨어지는 변경은 버렸습니다.</p></div>
+  </div>
+</section>
+
+<section id="guard">
+  <h2><span class="hl">보안</span></h2>
+  <div class="tbl"><table>
+    <thead><tr><th>지키는 것</th><th>어떻게</th><th>확인</th></tr></thead>
+    <tbody>
+      <tr><td>자료가 밖으로 안 나감</td><td>AI 모델 전부 이 PC 안. 외부 AI(OpenAI·Anthropic) 연결은 만들어만 두고 꺼 둠</td><td>자동 테스트: 바깥 연결 0건</td></tr>
+      <tr><td>저장된 자료</td><td>DB·쪽 이미지·벡터·캐시 모두 암호화, 키는 Windows 자격 증명</td><td>자동 테스트: 데이터 폴더 평문 0건, 실제 환경 점검 명령</td></tr>
+      <tr><td>허락된 사람만</td><td>미리 발급한 계정, 로그인 실패 5번이면 15분 잠금, 30분 쓰지 않으면 로그아웃, 관리 화면은 관리자만</td><td>자동 테스트: 모든 주소가 로그인 없이 막힘</td></tr>
+      <tr><td>누가 무엇을 봤나</td><td>로그인·검색어·열람·관리 작업을 암호화 DB에 기록, 쪽 이미지에 열람자·시각 워터마크</td><td>관리 화면</td></tr>
+      <tr><td>원본 보호</td><td>원본 파일 다운로드 없음(쪽 이미지만), 원본 폴더는 읽기만</td><td>자동 테스트</td></tr>
+      <tr><td>기록에 원문 없음</td><td>프로그램 출력에는 문서 번호·쪽 번호만, 원문·질문 전문 없음</td><td>자동 테스트</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="pack">
+  <h2><span class="hl">다른 업무로 넓히기</span></h2>
+  <p>샅샅은 <b>엔진</b>과 <b>도메인 팩</b>으로 나뉩니다. 엔진(검색·답변·화면·보안)은 어느 분야인지 모르고, 분야 지식은 폴더 하나(<code>domains/팩 이름/</code>)에 담깁니다.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>도메인 팩에 담는 것</th><th>화재 조사 팩</th><th>재난 행정 팩</th></tr></thead>
+    <tbody>
+      <tr><td>용어 사전</td><td>표제어 172개 (열폭주, 용융흔 …)</td><td>카톡·중대본·국감 등</td></tr>
+      <tr><td>예시 질문</td><td>부탄캔 상부경판 …</td><td>집중호우 지하차도 문자 …</td></tr>
+      <tr><td>평가 질문</td><td>44문항</td><td>123문항</td></tr>
+      <tr><td>자료</td><td>903건 · 18,595쪽</td><td>561건 · 1,784쪽 (합성 + 실제 공개 보도자료)</td></tr>
+    </tbody>
+  </table></div>
+  <p>엔진 코드를 한 줄도 고치지 않고 팩만 바꿔 재난 행정 자료에 적용했고, 처음부터 검색 적중률 100%가 나왔습니다. 엔진에 분야 용어가 섞이지 않았는지는 자동 테스트가 매번 검사합니다. 다른 부서는 <b>자기 폴더를 지정하고 용어 사전만 채우면</b> 같은 시스템을 씁니다.</p>
+</section>
+
+<section id="numbers">
+  <h2><span class="hl">지금 성능</span></h2>
+  <div class="stats">
+    <div class="stat"><b>100%</b><span>정답 문서가 상위 5개 안에 (화재 40문항)</span></div>
+    <div class="stat"><b>90.9%</b><span>정답 쪽까지 상위 5개 안에 (화재)</span></div>
+    <div class="stat"><b>0%</b><span>자료에 없는 질문에 지어낸 답 (화재)</span></div>
+    <div class="stat"><b>100%</b><span>답변 문장의 근거가 맞음 (화재)</span></div>
+    <div class="stat"><b>약 1.5초</b><span>답변 첫 문장이 보이기까지</span></div>
+    <div class="stat"><b>약 0.25초</b><span>음성을 글로 바꾸기</span></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>지표</th><th>화재 조사</th><th>재난 행정</th></tr></thead>
+    <tbody>
+      <tr><td>문서 Hit@5 (정답 문서가 상위 5개 안에)</td><td class="num">100%</td><td class="num">100%</td></tr>
+      <tr><td>MRR@10 (첫 정답이 평균 몇 번째쯤인지, 1이 최고)</td><td class="num">0.892</td><td class="num">0.916</td></tr>
+      <tr><td>답변 시간 (중앙값)</td><td class="num">3.3초</td><td class="num">다시 잴 예정</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted small">2026-11-30 기준, 재정렬을 켠 검색 화면 설정. 기록은 <code>docs/EVALUATION.md</code>.</p>
+</section>
+
+<section id="qa">
+  <h2><span class="hl">자주 받을 질문</span></h2>
+  <details><summary>그냥 ChatGPT에 물어보면 안 되나요?</summary>
+    <p>내부 자료를 외부 AI에 보낼 수 없고, 보낼 수 있다 해도 외부 AI는 우리 자료를 모릅니다. 일반 AI는 모르는 것도 그럴듯하게 지어내는데, 감정·조사 업무에서는 근거 없는 문장이 가장 위험합니다. 샅샅은 이 PC 안의 AI가 우리 자료의 해당 쪽만 읽고, 문장마다 근거를 달고, 프로그램이 그 근거를 확인합니다.</p></details>
+  <details><summary>기존 검색과 무엇이 다른가요?</summary>
+    <p>기존 검색기는 한글 SOP의 글자만 찾았습니다. 샅샅은 PPT·PDF·엑셀·스캔·사진까지 찾고, 말이 달라도 뜻으로 찾고, 결과마다 원본 쪽 이미지를 바로 보여 주고, 근거 달린 답변을 씁니다.</p></details>
+  <details><summary>AI가 틀리면요?</summary>
+    <p>답변 옆에 항상 근거 번호가 붙고, 누르면 그 쪽 이미지가 열려 바로 확인할 수 있습니다. "원문 인용"은 프로그램이 원문과 글자 그대로 같은지 확인한 문장이고, "AI 요약"은 AI가 정리한 문장이라고 화면에 구분해 표시합니다. 근거가 없으면 답하지 않습니다.</p></details>
+  <details><summary>다른 부서에서도 쓸 수 있나요?</summary>
+    <p>엔진은 분야를 모르고, 분야 지식은 도메인 팩 폴더에 들어갑니다. 재난 행정 자료에 엔진 수정 없이 적용해 검증했습니다. 자료 폴더 지정, 용어 사전 작성, 예시 질문 몇 개면 시작할 수 있습니다.</p></details>
+  <details><summary>GPU 없는 PC에서도 되나요?</summary>
+    <p>지금은 GPU가 있는 PC 한 대가 전부 처리합니다. 구조는 검색 부분과 AI 부분이 나뉘어 있어서, GPU 없는 PC는 검색만 하고 AI는 중앙 서버가 맡는 방식으로 넓힐 수 있게 인터페이스를 잡아 두었습니다.</p></details>
+</section>
+
+<section id="terms">
+  <h2><span class="hl">용어 풀이</span></h2>
+  <dl class="terms">
+    <dt>색인</dt><dd>책 뒤의 찾아보기처럼, 어떤 낱말·뜻이 어느 문서 몇 쪽에 있는지 미리 정리해 둔 표.</dd>
+    <dt>형태소 분석</dt><dd>한국어 문장을 뜻을 가진 가장 작은 단위로 쪼개는 일. "배터리에서"를 "배터리 + 에서"로.</dd>
+    <dt>BM25</dt><dd>낱말 검색에서 점수를 매기는 표준 방법. 드문 낱말이 많이 맞을수록 높은 점수.</dd>
+    <dt>임베딩</dt><dd>글의 뜻을 숫자 목록으로 바꾼 것. 뜻이 비슷하면 숫자도 가깝다.</dd>
+    <dt>RRF</dt><dd>여러 검색의 순위를 합치는 방법. 점수 대신 "몇 위였나"만 써서 척도가 달라도 공정하게 합친다.</dd>
+    <dt>재정렬</dt><dd>1차로 찾은 후보를 더 정밀한 모델이 질문과 함께 다시 읽고 줄을 다시 세우는 일.</dd>
+    <dt>OCR</dt><dd>이미지 속 글자를 읽어 글로 바꾸는 일.</dd>
+    <dt>Hit@5</dt><dd>정답이 상위 5개 안에 든 질문의 비율.</dd>
+    <dt>MRR</dt><dd>첫 정답이 몇 번째에 나왔는지의 역수 평균. 1등이면 1, 2등이면 0.5.</dd>
+    <dt>환각</dt><dd>AI가 자료에 없는 내용을 그럴듯하게 지어내는 것.</dd>
+    <dt>도메인 팩</dt><dd>분야별 지식(용어 사전·예시·평가 질문)을 담은 폴더. 바꾸면 다른 분야가 된다.</dd>
+    <dt>Ollama</dt><dd>이 PC에서 AI 모델을 돌려 주는 프로그램.</dd>
+  </dl>
+</section>
+
+<footer>샅샅 구조 안내 · 2026-11-30 기준 · 저장소 <code>docs/overview/structure.html</code> · 세부 근거는 docs 폴더의 PRD·ARCHITECTURE·SECURITY·DECISIONS·EVALUATION</footer>
+</div>
