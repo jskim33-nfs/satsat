@@ -342,7 +342,7 @@ def test_pages_served_after_login(client) -> None:
 
 
 def test_account_rules(ctx) -> None:
-    with pytest.raises(ValueError, match="12자"):
+    with pytest.raises(ValueError, match="8자"):
         auth.add_user(ctx.conn, "shortpw", "짧은비번")
     with pytest.raises(ValueError, match="계정 이름"):
         auth.add_user(ctx.conn, "X", PW)

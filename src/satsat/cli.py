@@ -402,7 +402,9 @@ def _count(conn: sqlcipher3.Connection, table: str) -> int:
 def _ask_password() -> str:
     import getpass
 
-    first = getpass.getpass("비밀번호(12자 이상): ")
+    from satsat.security.auth import MIN_PASSWORD
+
+    first = getpass.getpass(f"비밀번호({MIN_PASSWORD}자 이상): ")
     if first != getpass.getpass("한 번 더 입력: "):
         sys.exit("비밀번호가 서로 다릅니다.")
     return first

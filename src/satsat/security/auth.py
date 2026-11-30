@@ -23,7 +23,7 @@ ABSOLUTE_TIMEOUT = 8 * 60 * 60
 MAX_FAILURES = 5
 FAILURE_WINDOW = 15 * 60
 LOCK_SECONDS = 15 * 60
-MIN_PASSWORD = 12
+MIN_PASSWORD = 8  # 로그인 실패 제한(15분에 5번 → 15분 잠금)과 함께 (사용자 결정 2026-11-30)
 _USERNAME_RE = re.compile(r"^[a-z][a-z0-9_.-]{2,31}$")
 
 SCHEMA = """
