@@ -100,16 +100,21 @@ body.home .top .brand, body.home .top .search { visibility: hidden; }
 .landing .search input { padding: 13px 16px; font-size: 16px; border-radius: 12px; }
 .landing .search button { border-radius: 12px; padding: 0 20px; }
 
-/* ── 마이크 (말로 검색, D-39) ── */
-.search .mic { flex: none; display: grid; place-items: center; width: 40px; padding: 0; border: 1.5px solid var(--ink); background: var(--surface); color: var(--ink); border-radius: var(--r-md); }
+/* ── 마이크 (말로 검색, D-39): 검색 입력칸 안 오른쪽에 구분 없이 ── */
+.search .field { position: relative; flex: 1; min-width: 0; display: flex; }
+.search .field input { flex: 1; width: 100%; }
+.search .field.has-mic input { padding-right: 44px; }
+.search .mic { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .search .mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .search .mic svg rect { fill: currentColor; stroke: none; }
-.search .mic:hover { background: var(--mark-soft); }
-.search .mic.rec { background: var(--warn); border-color: var(--warn); color: #fff; animation: mic-pulse 1.2s ease-out infinite; }
-.search .mic.busy { background: var(--mark); border-color: var(--ink); color: var(--ink); cursor: progress; }
-@keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 rgba(168,54,31,.45) } 100% { box-shadow: 0 0 0 10px rgba(168,54,31,0) } }
-.landing .search .mic { width: 50px; border-radius: 12px; }
-.landing .search .mic svg { width: 24px; height: 24px; }
+.search .mic:hover { color: var(--ink); background: var(--mark-soft); }
+.search .mic:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.search .mic.rec { background: var(--warn); color: #fff; animation: mic-pulse 1.2s ease-out infinite; }
+.search .mic.busy { background: var(--mark); color: var(--ink); cursor: progress; }
+@keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 rgba(168,54,31,.45) } 100% { box-shadow: 0 0 0 9px rgba(168,54,31,0) } }
+.landing .search .field.has-mic input { padding-right: 52px; }
+.landing .search .mic { width: 40px; height: 40px; right: 7px; padding: 0; border-radius: 50%; }
+.landing .search .mic svg { width: 23px; height: 23px; }
 .examples { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .examples button { border: 1px dashed var(--line); background: var(--surface); border-radius: 999px; padding: 3px 12px; font-size: 13px; }
 .examples button:hover { border-color: var(--action); color: var(--action); }

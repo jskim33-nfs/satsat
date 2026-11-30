@@ -515,6 +515,7 @@ function setupVoice(enabled) {
     const btn = f.querySelector(".mic");
     if (!btn) continue;
     btn.hidden = !ok;
+    btn.parentElement.classList.toggle("has-mic", Boolean(ok)); // 입력 글이 마이크 밑으로 들어가지 않게
     if (ok) btn.addEventListener("click", () => startVoice(btn, input));
   }
 }

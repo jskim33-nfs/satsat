@@ -297,9 +297,10 @@
 - 분야 용어: 도메인 팩 용어 사전의 표제어를 hotwords로 — '리트미온 → 리튬이온배터리', '포탄캔 → 부탄캔' 바로잡힘. '용융흔'은 합성 음성에서 '용융은'(사람 발음으로 다시 확인 필요)
 - 동작: 🎤 누름 → 말소리 감지(처음 0.3초 소음 기준, 말이 끝나고 1.1초 조용하면 멈춤, 최대 12초) → `/api/transcribe`(로그인·CSRF·속도 제한 분당 30·2MB 제한) → 메모리에서만 인식(저장·로그 없음) → 검색창에 넣고 바로 검색. 모델은 처음 쓸 때 올리고 10분 안 쓰면 내림(GPU 메모리 돌려주기)
 - 설치 주의: faster-whisper의 의존성 onnxruntime(CPU판)이 onnxruntime-directml(재정렬)을 덮어써 깨뜨림 → `--no-deps` (실제로 한 번 깨져서 다시 설치함)
-- GPU용 cuBLAS(cublas64_12.dll·cublasLt64_12.dll, 약 790MB, cuDNN은 불필요)는 승인 대기 — 없으면 CPU로 자동 동작. `SATSAT_CUDA_DLL_DIR` 또는 pip `nvidia-cublas-cu12`
+- GPU용 cuBLAS: pip `nvidia-cublas-cu12` 12.9(NVIDIA 무료 재배포 라이선스, 약 790MB, cuDNN 불필요) 설치(사용자 승인 2026-11-30) → 자동으로 찾아 GPU 인식 **약 0.25초**(서버 켠 뒤 첫 회 약 4초). 없으면 CPU로 자동 동작, 다른 위치면 `SATSAT_CUDA_DLL_DIR`
+- 화면: 마이크는 검색 입력칸 안 오른쪽(구분선 없음) — 첫 화면 휴대폰에서 버튼이 옆으로 밀려 검색 버튼이 잘리던 것 고침 (사용자 요청)
 - 설정 `SATSAT_STT`(기본 whisper, 빈 값·off면 끔)
-- 상태: 확정 (GPU 라이브러리는 승인 후)
+- 상태: 확정
 
 ## 미결정
 

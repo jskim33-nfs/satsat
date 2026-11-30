@@ -39,6 +39,8 @@ rerank = [
 voice = [
     "ctranslate2>=4.5",
     "av>=12",
+    # GPU 인식(약 0.25초, 없으면 CPU 약 3.6초): cuBLAS DLL만 필요(cuDNN 불필요). NVIDIA 무료 재배포 라이선스
+    "nvidia-cublas-cu12>=12.4,<13; sys_platform == 'win32'",
 ]
 
 [tool.setuptools.packages.find]
