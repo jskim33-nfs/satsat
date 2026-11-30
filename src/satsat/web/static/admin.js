@@ -295,6 +295,41 @@ async function loadSources() {
   box.append(ul);
 }
 
+// ───────── AI 모델 대기 시간 ─────────
+const standbySel = document.getElementById("standby");
+const standbyMsg = document.getElementById("standby-msg");
+async function loadStandby() {
+  let d;
+  try {
+    d = await api("/api/admin/standby");
+  } catch (e) {
+    standbyMsg.textContent = e.message;
+    return;
+  }
+  standbySel.replaceChildren();
+  for (const c of d.choices) {
+    const o = el("option", "", c.label);
+    o.value = c.value;
+    o.selected = c.value === d.value;
+    standbySel.append(o);
+  }
+}
+document.getElementById("standby-save").addEventListener("click", async () => {
+  standbyMsg.textContent = "저장하는 중…";
+  try {
+    await api("/api/admin/standby", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Satsat": "1" },
+      body: JSON.stringify({ value: standbySel.value }),
+    });
+    standbyMsg.textContent = standbySel.value === "5m"
+      ? "저장했습니다."
+      : "저장했습니다. 모델을 미리 올리는 중입니다(1분 안쪽).";
+  } catch (e) {
+    standbyMsg.textContent = e.message;
+  }
+});
+
 btn.addEventListener("click", async () => {
   btn.disabled = true;
   msg.textContent = "갱신을 시작하는 중…";
@@ -311,4 +346,5 @@ initHeader().then(() => {
   loadProblems();
   loadGroups();
   loadSources();
+  loadStandby();
 });

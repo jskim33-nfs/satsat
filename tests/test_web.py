@@ -426,3 +426,35 @@ def test_whisper_needs_model_file(tmp_path) -> None:
 
     with pytest.raises(ModelError):
         WhisperSTT(tmp_path)  # model.bin 없음 → 웹 서버는 마이크 없이 뜬다
+
+
+class _KeepChat:
+    model_id = "fake:keep"
+    is_external = False
+
+    def __init__(self) -> None:
+        self.keep_alive = None
+        self.warmed = 0
+
+    def warm(self) -> None:
+        self.warmed += 1
+
+
+def test_admin_standby_setting(client, ctx) -> None:
+    """AI 모델 대기 시간: 관리자만, 암호화 DB에 저장, 모델 어댑터에 바로 적용."""
+    from satsat.web import standby
+
+    _login(client)  # 일반 계정
+    assert client.get("/api/admin/standby").status_code == 403
+    assert client.post("/api/admin/standby", json={"value": "1h"}, headers=H).status_code == 403
+    client.post("/api/logout", headers=H)
+    _login(client, "admin", ADMIN_PW)
+    d = client.get("/api/admin/standby").json()
+    assert d["value"] == "5m" and [c["value"] for c in d["choices"]][-1] == "-1"
+    ctx.chat = _KeepChat()
+    assert client.post("/api/admin/standby", json={"value": "1h"}).status_code == 403  # CSRF
+    assert client.post("/api/admin/standby", json={"value": "9h"}, headers=H).status_code == 400
+    assert client.post("/api/admin/standby", json={"value": "1h"}, headers=H).status_code == 200
+    assert ctx.chat.keep_alive == "1h" and standby.get(ctx.conn) == "1h"
+    client.post("/api/admin/standby", json={"value": "5m"}, headers=H)
+    assert ctx.chat.keep_alive is None  # 기본이면 Ollama 기본에 맡김

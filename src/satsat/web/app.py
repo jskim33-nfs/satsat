@@ -52,6 +52,7 @@ from satsat.security import auth
 from satsat.security.watermark import stamp
 from satsat.store.blobs import is_valid_blob_id
 from satsat.store.storage import Storage
+from satsat.web import standby
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 COOKIE = "satsat_session"
@@ -118,6 +119,10 @@ class AppContext:
 class AnswerBody(BaseModel):
     q: str = Field(min_length=1, max_length=300)
     mode: str = Field("hybrid", pattern="^(hybrid|keyword)$")
+
+
+class StandbyBody(BaseModel):
+    value: str = Field(max_length=8)  # AI 모델 대기 시간 (standby.CHOICES)
 
 
 class DocBody(BaseModel):
@@ -799,6 +804,31 @@ def create_app(ctx: AppContext) -> FastAPI:
         """빼기를 되돌린다 (다시 자동 판정에 맡김)."""
         return regroup(admin_only(request).username, "unsplit", body.doc_id, request)
 
+    @app.get("/api/admin/standby")
+    def admin_standby(request: Request) -> dict:
+        """AI 모델 대기 시간: 지금 값과 고를 수 있는 값."""
+        admin_only(request)
+        with ctx.lock:
+            value = standby.get(ctx.conn)
+        return {
+            "value": value,
+            "choices": [{"value": k, "label": v[0]} for k, v in standby.CHOICES.items()],
+        }
+
+    @app.post("/api/admin/standby")
+    def admin_standby_set(body: StandbyBody, request: Request) -> dict:
+        s = admin_only(request)
+        if body.value not in standby.CHOICES:
+            raise HTTPException(400, "알 수 없는 대기 시간입니다.")
+        with ctx.lock:
+            standby.put(ctx.conn, body.value)
+            auth.audit(ctx.conn, s.username, "admin", f"standby {body.value}", _ip(request))
+        embedder = getattr(ctx.provider, "embedder", None)
+        standby.apply(body.value, chat=ctx.chat, embedder=embedder, stt=ctx.stt)
+        if body.value != standby.DEFAULT:  # 저장하자마자 미리 올려 둔다
+            standby.warm_in_background(chat=ctx.chat, embedder=embedder)
+        return {"value": body.value}
+
     @app.get("/api/admin/sources")
     def admin_sources(request: Request) -> dict:
         """외부 자료 연계(팩 pack.yaml sources) 상태. 동기화 기능이 붙으면 마지막 동기화 시각 등."""
@@ -928,7 +958,7 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
             stt = make_stt(settings.stt, hotwords=hot)  # 모델은 마이크를 처음 쓸 때 올린다
         except (ModelError, KeyError) as e:
             print(f"음성 인식을 쓸 수 없어 끕니다: {type(e).__name__}", flush=True)
-    return AppContext(
+    ctx = AppContext(
         settings,
         storage,
         conn,
@@ -945,6 +975,12 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         update_launcher=launch_update,
         index_loader=index_loader,
     )
+    # AI 모델 대기 시간 (관리 화면) — 길게 해 두었으면 서버를 켤 때 미리 올린다
+    keep = standby.get(conn)
+    standby.apply(keep, chat=chat, embedder=embedder, stt=stt)
+    if keep != standby.DEFAULT:
+        standby.warm_in_background(chat=chat, embedder=embedder)
+    return ctx
 
 
 def __getattr__(name: str) -> Any:

@@ -88,6 +88,18 @@
   </section>
 
   <section class="panel">
+    <h2>AI 모델 대기 시간</h2>
+    <p class="muted">마지막 질문 뒤 AI 모델(답변·검색·음성 인식)을 메모리에 얼마나 둘지 정합니다.
+      짧으면 GPU를 빨리 비우지만, 그 뒤 첫 질문은 모델을 다시 올리느라 10~20초 걸립니다.
+      길게 두면 늘 빠르지만 그동안 GPU 메모리 약 24GB를 차지합니다. 5분보다 길게 저장하면 바로 미리 올려 둡니다.</p>
+    <div class="standby">
+      <select id="standby" aria-label="AI 모델 대기 시간"></select>
+      <button id="standby-save" class="btn" type="button">저장</button>
+      <span id="standby-msg" class="muted" role="status"></span>
+    </div>
+  </section>
+
+  <section class="panel">
     <h2>외부 자료 연계</h2>
     <div id="sources"></div>
   </section>

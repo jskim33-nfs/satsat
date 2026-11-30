@@ -341,3 +341,7 @@ body.view-page .view-bar { position: static; }
 .admin .link { background: none; border: 0; padding: 0; color: var(--action); text-decoration: underline; cursor: pointer; font-size: 13px; }
 .admin .link:disabled { color: var(--muted); cursor: default; }
 .admin ul.plain { margin: 0; padding-left: 18px; font-size: 14px; }.admin-table a { color: var(--action); }
+
+/* 관리 화면: AI 모델 대기 시간 */
+.standby { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.standby select { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }

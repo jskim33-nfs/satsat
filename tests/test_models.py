@@ -139,3 +139,16 @@ def test_bad_names(settings) -> None:
         make_chat(settings, "unknown:model")
     with pytest.raises(KeyError):
         make_embedder("없는키")
+
+
+def test_keep_alive_sent_to_ollama(ollama) -> None:
+    """관리 화면의 AI 모델 대기 시간이 Ollama 요청에 실린다 ('계속'은 -1)."""
+    chat = OllamaChat("gemma3:4b", client=OllamaClient(ollama.url))
+    chat.generate([{"role": "user", "content": "질문"}])
+    assert "keep_alive" not in ollama.requests[-1][1]
+    chat.keep_alive = "-1"
+    chat.generate([{"role": "user", "content": "질문"}])
+    assert ollama.requests[-1][1]["keep_alive"] == -1  # '계속'은 숫자 -1로
+    chat.keep_alive = "30m"
+    list(chat.generate_stream([{"role": "user", "content": "질문"}]))
+    assert ollama.requests[-1][1]["keep_alive"] == "30m"

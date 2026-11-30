@@ -234,7 +234,7 @@ satsat/
 | 자료 갱신 | 매일 02:00 작업 스케줄러 `satsat-update`(`scripts/register_update_task.ps1`) · 관리 화면 '지금 갱신' · `cli update`. 변환·추출 → OCR → 그림 설명 → 임베딩, 바뀐 것만. 한 번에 하나 | D-29 |
 | 웹 서버 자동 실행 | 로그인하면 작업 스케줄러 `satsat-web-fire`(8000)·`satsat-web-admin`(8001)이 `scripts/serve_forever.py`로 띄움, 죽으면 다시(Ollama가 늦게 떠도 기다림). Ollama도 1분마다 확인해 꺼져 있으면 다시 켬(자동 업데이트 뒤 안 켜진 일, 업데이트 중엔 안 건드림). 등록 `scripts/register_web_task.ps1 -StartNow`, 지우기 `-Remove`. 공개 주소는 Tailscale Funnel(D-38), Tailscale DNS(MagicDNS)는 끔 — hosts 파일을 고쳐 백신이 경고 | D-38 |
 | 검색 반영 | 웹 서버가 1분마다 끝난 갱신을 확인해 색인을 따로 읽어 바꿔 끼움 (재시작 불필요) | D-29 |
-| 관리 화면 `/admin` | 관리자만: 갱신 진행·기록, 자료 현황, 점검 목록(실패·품질 의심·OCR 일치도 낮음, 파일 이름은 이 화면에만), 같은 내용 묶음 빼기·되돌리기, 외부 자료 연계 상태 | — |
+| 관리 화면 `/admin` | 관리자만: AI 모델 대기 시간(D-40), 갱신 진행·기록, 자료 현황, 점검 목록(실패·품질 의심·OCR 일치도 낮음, 파일 이름은 이 화면에만), 같은 내용 묶음 빼기·되돌리기, 외부 자료 연계 상태 | — |
 | 다시 변환 | `cli reconvert --mismatch | --sha` 후 update | — |
 | 표기 변형 사전 후보 | `cli variants` · `scripts/make_variant_sheet.py`(검토용 엑셀) | D-27 |
 | 보안 점검 | 자동 테스트 `tests/test_security.py` · 실제 환경 `cli security-scan`(데이터·임시 폴더에서 실제 문서 조각 검색, 출품 전 0건 확인) | SECURITY 7절 |

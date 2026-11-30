@@ -108,12 +108,14 @@ class WhisperSTT:
 
     def _watch_idle(self) -> None:
         while True:
-            time.sleep(min(60.0, self.idle_unload_seconds / 2))
+            idle = self.idle_unload_seconds  # 관리 화면에서 바뀔 수 있다 (0이면 내리지 않음)
+            time.sleep(60.0 if idle <= 0 else min(60.0, idle / 2))
             with self._lock:
                 if self._model is None:
                     self._watcher = None
                     return
-                if time.monotonic() - self._last_used > self.idle_unload_seconds:
+                idle = self.idle_unload_seconds
+                if idle > 0 and time.monotonic() - self._last_used > idle:
                     self._model = None  # 메모리(GPU 포함) 돌려주기
                     self.used_device = ""
                     self._watcher = None
@@ -145,7 +147,7 @@ class WhisperSTT:
             if self._model is None:
                 self._load()
             self._last_used = time.monotonic()
-            if self._watcher is None and self.idle_unload_seconds > 0:
+            if self._watcher is None:
                 self._watcher = threading.Thread(target=self._watch_idle, daemon=True)
                 self._watcher.start()
             segs, _ = self._model.transcribe(

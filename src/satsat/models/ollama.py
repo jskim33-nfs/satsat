@@ -112,6 +112,7 @@ class OllamaEmbedder:
         # 검색 질문 한 줄은 CPU에서 (웹 서버가 켬). GPU에 올리면 답변 모델이 밀려나
         # 답변마다 다시 올리느라 8~9초가 더 걸린다. CPU는 첫 회 뒤 약 0.15초 (2026-11-30)
         self.query_on_cpu = False
+        self.query_keep_alive: str | None = None  # 질문 임베딩 모델을 메모리에 둘 시간 (관리 화면)
 
     def _embed(self, inputs: list[str], *, cpu: bool = False) -> np.ndarray:
         payload: dict[str, Any] = {"model": self.model, "input": inputs, "truncate": True}
@@ -119,6 +120,8 @@ class OllamaEmbedder:
             payload["dimensions"] = self.dimensions
         if cpu:
             payload["options"] = {"num_gpu": 0}
+            if self.query_keep_alive:
+                payload["keep_alive"] = _keep_alive_value(self.query_keep_alive)
         out = self.client.post("/api/embed", payload).get("embeddings")
         if not isinstance(out, list) or len(out) != len(inputs):
             raise ModelError("Ollama 임베딩 응답 형식이 올바르지 않습니다.")
@@ -132,6 +135,10 @@ class OllamaEmbedder:
             for i in range(0, len(texts), self.batch_size)
         ]
         return np.vstack(parts)
+
+    def warm_query(self) -> None:
+        """질문 임베딩 모델을 미리 올려 둔다 (첫 검색이 기다리지 않게)."""
+        self._embed(["준비"], cpu=self.query_on_cpu)
 
     def embed_query(self, text: str) -> np.ndarray:
         return self._embed([self.query_prompt + text], cpu=self.query_on_cpu)[0]
@@ -155,6 +162,7 @@ class OllamaChat:
         self.temperature = temperature
         self.num_ctx = num_ctx
         self.think = think
+        self.keep_alive: str | None = None  # 메모리에 둘 시간 (관리 화면, None이면 Ollama 기본 5분)
 
     def generate(
         self,
@@ -174,6 +182,7 @@ class OllamaChat:
             "stream": False,
             "think": self.think,
             "options": {"temperature": self.temperature, "num_ctx": self.num_ctx},
+            **self._keep(),
         }
         if schema is not None:
             payload["format"] = schema
@@ -201,6 +210,7 @@ class OllamaChat:
             "stream": True,
             "think": self.think,
             "options": {"temperature": self.temperature, "num_ctx": self.num_ctx},
+            **self._keep(),
         }
         if schema is not None:
             payload["format"] = schema
@@ -208,3 +218,18 @@ class OllamaChat:
             piece = (part.get("message") or {}).get("content")
             if isinstance(piece, str) and piece:
                 yield piece
+
+    def _keep(self) -> dict[str, Any]:
+        return {"keep_alive": _keep_alive_value(self.keep_alive)} if self.keep_alive else {}
+
+    def warm(self) -> None:
+        """답변 모델을 미리 올려 둔다 — 답변 때와 같은 문맥 길이로 (다르면 다시 올린다)."""
+        self.client.post(
+            "/api/generate",
+            {"model": self.model, "options": {"num_ctx": self.num_ctx}, **self._keep()},
+        )
+
+
+def _keep_alive_value(v: str) -> str | int:
+    """'-1'(계속)은 숫자로 보내야 Ollama가 '내리지 않음'으로 읽는다."""
+    return -1 if v == "-1" else v
