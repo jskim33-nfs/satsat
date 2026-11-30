@@ -92,6 +92,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--questions", type=Path, help="평가셋 경로 (기본: 팩의 eval)")
     ap.add_argument("--embedder", help=f"벡터 색인 임베딩 키 ({', '.join(EMBEDDERS)})")
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--query-cpu", action="store_true", help="질문 임베딩 CPU (웹 기본)")
     ap.add_argument("--reranker", help="재정렬 모델 (qwen3-reranker), 없으면 재정렬 안 함")
     ap.add_argument("--no-groups", action="store_true", help="유사 중복 묶음 없이 문서 단위로 채점")
     ap.add_argument(
@@ -123,6 +124,7 @@ def main(argv: list[str] | None = None) -> None:
     vectors = embedder = None
     if args.embedder:
         embedder = make_embedder(args.embedder)
+        embedder.query_on_cpu = args.query_cpu
         vectors = load_vectors(st, conn, args.embedder, embedder)
         if vectors.stale_docs:
             print(f"경고: 모델 버전이 달라 빠진 문서 {vectors.stale_docs}건 (cli embed로 갱신)")

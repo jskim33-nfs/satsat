@@ -57,6 +57,8 @@ class Settings:
     watermark: bool = True  # 쪽 이미지에 열람자·시각 워터마크 (PRD 4.7 [P1])
     # 재정렬 모델 (D-35): bge-reranker / qwen3-reranker, 비우면 끔. 모델 파일이 없으면 자동으로 끔
     reranker: str = DEFAULT_RERANKER
+    # 웹 검색 질문 임베딩을 CPU에서 (답변 모델이 GPU에서 밀려나지 않게, 2026-11-30)
+    query_embed_cpu: bool = True
 
     def __post_init__(self) -> None:
         data_dir = self.data_dir.resolve()
@@ -101,4 +103,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         watermark=_parse_bool("SATSAT_WATERMARK", env.get("SATSAT_WATERMARK", "true")),
         # 설정이 없으면 bge 재정렬을 켠다. 빈 값이나 off를 주면 끈다
         reranker=env.get("SATSAT_RERANKER", DEFAULT_RERANKER).strip(),
+        query_embed_cpu=_parse_bool(
+            "SATSAT_QUERY_EMBED_CPU", env.get("SATSAT_QUERY_EMBED_CPU", "true")
+        ),
     )

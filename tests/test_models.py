@@ -60,6 +60,18 @@ def test_query_prompt_only_on_queries(ollama) -> None:
     assert d["input"] == ["문서"]
 
 
+def test_query_on_cpu_only_for_queries(ollama) -> None:
+    """웹 서버: 질문 한 줄만 CPU(num_gpu 0) — 색인의 문서 임베딩은 그대로 GPU."""
+    emb = make_embedder("qwen3-embedding-4b", OllamaClient(ollama.url))
+    emb.query_on_cpu = True
+    ollama.requests.clear()
+    emb.embed_query("질의")
+    emb.embed_documents(["문서"])
+    (_, q), (_, d) = ollama.requests
+    assert q["options"] == {"num_gpu": 0}
+    assert "options" not in d
+
+
 def test_missing_model_and_errors_hide_input(ollama) -> None:
     client = OllamaClient(ollama.url)
     with pytest.raises(ModelError, match="ollama pull"):

@@ -56,3 +56,9 @@ def test_reranker_on_by_default_and_can_be_turned_off(tmp_path: Path) -> None:
     assert load_settings(base).reranker == "bge-reranker"
     assert load_settings({**base, "SATSAT_RERANKER": ""}).reranker == ""
     assert load_settings({**base, "SATSAT_RERANKER": "off"}).reranker == "off"
+
+
+def test_query_embed_cpu_on_by_default(tmp_path: Path) -> None:
+    base = {"SATSAT_DATA_DIR": str(tmp_path)}
+    assert load_settings(base).query_embed_cpu is True
+    assert load_settings({**base, "SATSAT_QUERY_EMBED_CPU": "false"}).query_embed_cpu is False

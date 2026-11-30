@@ -768,6 +768,8 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
     pack = load_pack(settings.domains_dir, settings.domain_pack)
     tokenizer = KoreanTokenizer()
     embedder = make_embedder(settings.embedder) if settings.embedder else None
+    if embedder is not None and hasattr(embedder, "query_on_cpu"):
+        embedder.query_on_cpu = settings.query_embed_cpu  # 답변 모델이 GPU에서 밀려나지 않게
     reranker = None
     if settings.reranker and settings.reranker != "off":
         from satsat.models.base import ModelError

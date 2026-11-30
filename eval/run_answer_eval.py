@@ -51,6 +51,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--pack")
     ap.add_argument("--embedder", help=f"벡터 검색 ({', '.join(EMBEDDERS)}); 없으면 키워드만")
     ap.add_argument("--model", required=True, help="답변 모델 '<제공자>:<모델>'")
+    ap.add_argument("--query-cpu", action="store_true", help="질문 임베딩 CPU (웹 기본)")
     ap.add_argument("--reranker", help="재정렬 모델 (qwen3-reranker, bge-reranker)")
     ap.add_argument("--only", help="문항 id 쉼표 목록")
     ap.add_argument("--show", action="store_true", help="답변 문장을 화면에 표시 (저장 안 함)")
@@ -78,6 +79,7 @@ def main(argv: list[str] | None = None) -> None:
     vectors = embedder = None
     if args.embedder:
         embedder = make_embedder(args.embedder)
+        embedder.query_on_cpu = args.query_cpu
         vectors = load_vectors(st, conn, args.embedder, embedder)
     reranker = make_reranker(args.reranker) if args.reranker else None
     provider = LocalSearchProvider(

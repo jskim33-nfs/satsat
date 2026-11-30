@@ -91,11 +91,16 @@ class OllamaEmbedder:
         self.model_id = f"ollama:{model}"
         self.version = self.client.model_digest(model)
         self.dim = int(self._embed(["dim"]).shape[1])
+        # 검색 질문 한 줄은 CPU에서 (웹 서버가 켬). GPU에 올리면 답변 모델이 밀려나
+        # 답변마다 다시 올리느라 8~9초가 더 걸린다. CPU는 첫 회 뒤 약 0.15초 (2026-11-30)
+        self.query_on_cpu = False
 
-    def _embed(self, inputs: list[str]) -> np.ndarray:
+    def _embed(self, inputs: list[str], *, cpu: bool = False) -> np.ndarray:
         payload: dict[str, Any] = {"model": self.model, "input": inputs, "truncate": True}
         if self.dimensions:
             payload["dimensions"] = self.dimensions
+        if cpu:
+            payload["options"] = {"num_gpu": 0}
         out = self.client.post("/api/embed", payload).get("embeddings")
         if not isinstance(out, list) or len(out) != len(inputs):
             raise ModelError("Ollama 임베딩 응답 형식이 올바르지 않습니다.")
@@ -111,7 +116,7 @@ class OllamaEmbedder:
         return np.vstack(parts)
 
     def embed_query(self, text: str) -> np.ndarray:
-        return self._embed([self.query_prompt + text])[0]
+        return self._embed([self.query_prompt + text], cpu=self.query_on_cpu)[0]
 
 
 class OllamaChat:
