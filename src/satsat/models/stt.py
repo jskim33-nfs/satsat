@@ -6,7 +6,8 @@ Whisper large-v3-turbo(CTranslate2 변환, MIT)를 faster-whisper로 돌린다 (
   채워 처리해 CPU에서는 길이와 상관없이 느리다.
 - GPU 메모리가 빠듯하다(답변 모델 gemma 31b가 대부분) → 마이크를 처음 쓸 때 올리고, 한동안
   안 쓰면 내린다. 같이 올려도 답변 모델은 GPU에 그대로 남는 것을 확인함 (2026-11-30).
-- 분야 용어(도메인 팩 용어 사전)를 hotwords로 준다: 전문용어를 비슷한 소리의 엉뚱한 말로 적는 일이 줄어든다.
+- 분야 용어(도메인 팩 용어 사전)를 hotwords로 준다: 전문용어를 비슷한 소리의
+  엉뚱한 말로 적는 일이 줄어든다.
 """
 
 from __future__ import annotations
