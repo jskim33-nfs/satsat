@@ -13,7 +13,11 @@ import numpy as np
 
 from satsat.models.base import ModelError
 
-DEFAULT_DIR = Path(r"E:\models\bge-reranker-v2-m3-onnx")
+FP32_DIR = Path(r"E:\models\bge-reranker-v2-m3-onnx")
+# 반정밀도(FP16): 점수는 소수 셋째 자리까지 같고 GPU 메모리 3.4 → 1.8GB, 더 빠름. 웹 서버 둘이
+# 각자 올려 GPU가 넘치면 답변 모델이 4~5배 느려진다 (2026-11-30). 없으면 FP32
+FP16_DIR = Path(r"E:\models\bge-reranker-v2-m3-onnx-fp16")
+DEFAULT_DIR = FP16_DIR if (FP16_DIR / "model.onnx").is_file() else FP32_DIR
 MAX_TOKENS = 512
 BATCH = 16
 
@@ -46,5 +50,6 @@ class OnnxReranker:
             ids = np.array([e.ids for e in enc], dtype=np.int64)
             mask = np.array([e.attention_mask for e in enc], dtype=np.int64)
             logits = self.session.run(["logits"], {"input_ids": ids, "attention_mask": mask})[0]
-            out.extend((1.0 / (1.0 + np.exp(-logits[:, 0]))).tolist())
+            x = logits[:, 0].astype(np.float32)  # FP16 모델이면 반정밀도로 나온다
+            out.extend((1.0 / (1.0 + np.exp(-x))).tolist())
         return out

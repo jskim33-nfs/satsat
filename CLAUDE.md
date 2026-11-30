@@ -68,4 +68,5 @@
 - 한글 자동화로 HTML을 열면 `meta charset`을 무시하고 CP949로 읽는다 → UTF-8 HTML은 글자가 전부 깨짐. HTML을 CP949(`errors="xmlcharrefreplace"`)로 저장. 결과는 꼭 쪽 이미지로 눈 확인
 - FLUX schnell은 부정 지시('no flags')를 오히려 그린다 → 있는 것만 묘사, 글자 나올 장면(간판·화면 글자) 피하기, 앉은 단체 사진은 몸이 섞임
 - `pip install faster-whisper`는 의존성 onnxruntime(CPU판)이 onnxruntime-directml을 덮어써 둘 다 깨진다(서버가 DLL을 잡고 있으면 반쯤 덮임) → `--no-deps`로 설치
+- GPU 메모리가 넘쳐도 오류 없이 **느려지기만** 한다(Windows가 일반 메모리로 넘김, 답변 4~5배 느려짐). `ollama ps`는 100% GPU로 보임 → 성능 카운터 `GPU Process Memory(*)\Shared Usage`로 확인. 웹 서버 둘이 모델을 각자 올리는 것 주의
 - 실험 스크립트가 작업 폴더(`work/`)에 원본 사본·변환 결과를 남기면 EFS여도 규칙 위반 → 실험 끝나면 정리(`clean`), 출품 전 `cli security-scan`으로 0건 확인
