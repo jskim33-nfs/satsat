@@ -69,6 +69,16 @@ code, .path { font-family: Consolas, "Cascadia Mono", monospace; }
 .pill.warn::before { background: var(--warn); }
 .link { background: none; border: 0; color: var(--action); padding: 0; font-size: 12px; }
 @media (max-width: 1000px) { .status .opt { display: none; } }
+/* 휴대폰: 로고·상태를 한 줄, 검색창은 그 아래 한 줄 전체 (상단 띠가 옆으로 넘치지 않게) */
+@media (max-width: 700px) {
+  .top { flex-wrap: wrap; gap: 6px 10px; padding: 6px 10px; }
+  .top .brand img { width: 28px; height: 28px; }
+  .top .brand .word { font-size: 18px; }
+  .top .search { order: 3; flex: 1 1 100%; min-width: 0; max-width: none; }
+  .status { gap: 8px; font-size: 11px; }
+  .pill { padding: 1px 6px; }
+  body.home .top .search { display: none; }
+}
 
 /* ── 첫 화면 ── */
 body.home .top .brand, body.home .top .search { visibility: hidden; }
@@ -256,7 +266,9 @@ body.view-page .view-bar { position: static; }
 @media (max-width: 900px) {
   body.view-page { height: auto; overflow: visible; }
   .viewer { grid-template-columns: 1fr; height: auto; }
-  .page-scroll { min-height: 70vh; }
+  /* 쪽 칸이 화면 남은 높이에 딱 맞게 (--pane-top은 view.js가 잰다). 글 칸은 그 아래로 스크롤 */
+  .page-pane { height: calc(100vh - var(--pane-top, 120px)); height: calc(100dvh - var(--pane-top, 120px)); min-height: 320px; }
+  .page-scroll { min-height: 0; }
   .text-pane { border-left: 0; border-top: 1px solid var(--line); }
 }
 

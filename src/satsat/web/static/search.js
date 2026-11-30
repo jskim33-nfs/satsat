@@ -345,13 +345,22 @@ form.addEventListener("submit", (ev) => { ev.preventDefault(); submitQuery(qInpu
 landingForm.addEventListener("submit", (ev) => { ev.preventDefault(); submitQuery(q0.value); });
 
 // 원본 화면에서 돌아오면 보던 위치로 (스크롤 위치 숫자만 이 탭의 sessionStorage에)
+const NEXT_DEPTH_KEY = "satsat-next-depth"; // 원본 화면이 결과 화면에서 몇 걸음째인지 (숫자만)
 const SCROLL_KEY = () => `satsat-scroll:${location.search}`;
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 document.addEventListener("click", (ev) => {
   const a = ev.target.closest("a[href^='/view']");
   if (a) {
-    try { sessionStorage.setItem(SCROLL_KEY(), String(Math.round(window.scrollY))); } catch (_) { /* 저장 못 해도 동작에는 지장 없음 */ }
+    try {
+      sessionStorage.setItem(SCROLL_KEY(), String(Math.round(window.scrollY)));
+      sessionStorage.setItem(NEXT_DEPTH_KEY, "1"); // 원본 화면의 '결과로 돌아가기'가 브라우저 뒤로 가기로
+    } catch (_) { /* 저장 못 해도 동작에는 지장 없음 */ }
   }
+});
+// 뒤로 가기로 돌아오면 브라우저가 메모리에 둔 이 화면을 그대로 보인다(다시 찾지 않음).
+// 그사이 로그아웃·세션 만료였으면 확인해서 로그인 화면으로
+window.addEventListener("pageshow", (ev) => {
+  if (ev.persisted) api("/api/me").catch(() => {});
 });
 
 async function fromUrl() {

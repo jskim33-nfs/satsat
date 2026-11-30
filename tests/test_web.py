@@ -374,3 +374,18 @@ def test_client_ip_trusts_forwarded_only_from_loopback() -> None:
     assert _ip(req("127.0.0.1", "10.9.9.9, 203.0.113.9")) == "203.0.113.9"  # 위조 앞값 무시
     assert _ip(req("198.51.100.7", "203.0.113.9")) == "198.51.100.7"  # 바깥 요청의 머리글은 무시
     assert _ip(req("127.0.0.1", None)) == "127.0.0.1"
+
+
+def test_screen_shells_cacheable_but_data_not(client) -> None:
+    """검색·원본 화면 HTML(자료 없는 껍데기)은 no-cache — 브라우저 뒤로 가기가 메모리의 결과
+    화면을
+    그대로 보이게. 자료(API·이미지)와 로그인 화면은 그대로 no-store."""
+    _login(client)
+    for path in ("/", "/view"):
+        assert client.get(path).headers["cache-control"] == "private, no-cache"
+    assert client.get("/api/me").headers["cache-control"] == "no-store"
+    assert client.get("/login").headers["cache-control"] == "no-store"
+    client.post("/api/logout", headers=H)
+    r = client.get("/")
+    # 로그아웃 뒤는 로그인 화면으로
+    assert r.status_code == 303 and r.headers["cache-control"] == "no-store"

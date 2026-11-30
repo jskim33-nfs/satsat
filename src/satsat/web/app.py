@@ -251,13 +251,18 @@ def create_app(ctx: AppContext) -> FastAPI:
     def login_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "login.html")
 
+    # 검색·원본 화면의 HTML은 자료가 없는 껍데기 → no-store 대신 no-cache. no-store면 브라우저가
+    # '뒤로 가기' 때 메모리에 둔 화면(결과·답변·썸네일)을 버리고 처음부터 다시 불러온다.
+    # 자료(API·이미지)는 그대로 no-store. 로그아웃 뒤 뒤로 가기는 search.js가 세션을 다시 확인
+    SHELL_CACHE = {"Cache-Control": "private, no-cache"}
+
     @app.get("/", include_in_schema=False)
     def index_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        return FileResponse(STATIC_DIR / "index.html", headers=SHELL_CACHE)
 
     @app.get("/view", include_in_schema=False)
     def view_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "view.html")
+        return FileResponse(STATIC_DIR / "view.html", headers=SHELL_CACHE)
 
     # ───────── 인증 ─────────
 

@@ -6,6 +6,17 @@ const params = new URLSearchParams(location.search);
 const docId = params.get("doc") || "";
 const citeNo = params.get("n");
 const backQs = params.get("back") || "";
+const NEXT_DEPTH_KEY = "satsat-next-depth"; // 다음에 열릴 원본 화면의 걸음 수 (숫자만)
+let depth = history.state && Number.isInteger(history.state.depth) ? history.state.depth : null;
+if (depth === null) {
+  try {
+    depth = Number(sessionStorage.getItem(NEXT_DEPTH_KEY) || 0);
+    sessionStorage.removeItem(NEXT_DEPTH_KEY);
+  } catch (_) {
+    depth = 0;
+  }
+  history.replaceState({ depth }, "");
+}
 const query = new URLSearchParams(backQs.startsWith("?") ? backQs.slice(1) : "").get("q") || "";
 const hitPages = (params.get("hits") || "").replace(/[^\d,]/g, "");
 let pageNo = parseInt(params.get("page") || "1", 10);
@@ -36,7 +47,15 @@ function fitWidth() {
   return Math.max(Math.min(w, h * ratio), Math.min(FIT_MIN_WIDTH, w));
 }
 
+// 휴대폰(한 칸 배치): 쪽 칸 높이 = 화면 높이 − 그 위 띠들 → 돌아가기 줄·쪽 이미지·쪽 띠가 한 화면에
+function fitPaneToScreen() {
+  const pane = document.querySelector(".page-pane");
+  const top = pane.getBoundingClientRect().top + window.scrollY;
+  document.documentElement.style.setProperty("--pane-top", `${Math.round(top)}px`);
+}
+
 function applyZoom() {
+  fitPaneToScreen();
   img.style.width = `${Math.round(fitWidth() * zoom)}px`;
   document.getElementById("zoom-label").textContent = `${Math.round(zoom * 100)}%`;
 }
@@ -94,8 +113,10 @@ function renderStrip(items, current) {
     b.addEventListener("click", () => load(it.page_no));
     strip.append(b);
   }
+  // 현재 쪽을 띠 가운데로 — 띠만 옆으로 굴린다 (scrollIntoView는 화면 전체를 아래로 내려
+  // 휴대폰에서 '결과로 돌아가기' 줄이 위로 가려졌다)
   const cur = strip.querySelector("[aria-current='true']");
-  if (cur) cur.scrollIntoView({ block: "nearest", inline: "center" });
+  if (cur) strip.scrollLeft = cur.offsetLeft - (strip.clientWidth - cur.offsetWidth) / 2;
 }
 
 function renderSide(p) {
@@ -169,6 +190,7 @@ function renderSide(p) {
     const a = el("a", "", v.title || "(제목 없음)");
     const u = new URLSearchParams({ doc: v.doc_id, page: "1", back: backQs });
     a.href = `/view?${u}`;
+    a.addEventListener("click", () => setNextDepth(depth > 0 ? depth + 1 : 0));
     li.append(a);
     if (v.fmt) li.append(el("span", "fmt", v.fmt));
     vars.append(li);
@@ -202,7 +224,7 @@ async function load(no) {
   document.getElementById("prev").disabled = p.prev === null;
   document.getElementById("next").disabled = p.next === null;
   renderStrip(p.strip || [], p.page_no);
-  history.replaceState(null, "", viewHref(p.page_no));
+  history.replaceState(history.state, "", viewHref(p.page_no)); // 걸음 수(depth)는 그대로
 }
 
 document.getElementById("prev").addEventListener("click", () => load(pageNo - 1));
@@ -211,7 +233,17 @@ document.getElementById("zoom-in").addEventListener("click", () => stepZoom(1));
 document.getElementById("zoom-out").addEventListener("click", () => stepZoom(-1));
 document.getElementById("zoom-fit").addEventListener("click", () => { zoom = 1; applyZoom(); });
 window.addEventListener("resize", applyZoom);
+// 결과 화면에서 왔으면 브라우저 '뒤로'로 돌아간다 → 메모리에 둔 결과 화면을 그대로(다시 찾지 않음).
+// 이 원본 화면이 결과 화면에서 몇 걸음째인지(depth)는 이 화면의 history 항목에 적어 둔다 —
+// 브라우저 뒤로·앞으로를 오가도 항목마다 제 값. 주소를 직접 열었으면 0 → 결과 화면을 새로 연다
+function setNextDepth(n) {
+  try { sessionStorage.setItem(NEXT_DEPTH_KEY, String(n)); } catch (_) { /* 무시 */ }
+}
 document.getElementById("back").addEventListener("click", () => {
+  if (depth > 0 && history.length > depth) {
+    history.go(-depth);
+    return;
+  }
   location.href = backQs.startsWith("?") ? `/${backQs}` : "/";
 });
 document.addEventListener("keydown", (ev) => {
