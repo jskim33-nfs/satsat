@@ -343,6 +343,14 @@ function submitQuery(q) {
 
 form.addEventListener("submit", (ev) => { ev.preventDefault(); submitQuery(qInput.value); });
 landingForm.addEventListener("submit", (ev) => { ev.preventDefault(); submitQuery(q0.value); });
+// 휴대폰: 첫 화면 검색칸을 누르면 화면을 위로 붙인다(키보드에 가리지 않게). 예시 단추를 누를 틈을 두고 해제
+// (처음 화면의 자동 포커스로는 키보드가 안 뜨므로, 손가락으로 누를 때만)
+q0.addEventListener("pointerdown", (ev) => {
+  if (ev.pointerType === "mouse") return;
+  document.body.classList.add("typing");
+  window.scrollTo(0, 0);
+});
+q0.addEventListener("blur", () => setTimeout(() => document.body.classList.remove("typing"), 200));
 
 // 원본 화면에서 돌아오면 보던 위치로 (스크롤 위치 숫자만 이 탭의 sessionStorage에)
 const NEXT_DEPTH_KEY = "satsat-next-depth"; // 원본 화면이 결과 화면에서 몇 걸음째인지 (숫자만)

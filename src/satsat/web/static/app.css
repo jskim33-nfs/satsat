@@ -83,6 +83,14 @@ code, .path { font-family: Consolas, "Cascadia Mono", monospace; }
 /* ── 첫 화면 ── */
 body.home .top .brand, body.home .top .search { visibility: hidden; }
 .landing { min-height: calc(100vh - 57px); display: grid; place-items: center; padding: 24px 16px 12vh; }
+/* 휴대폰에서 첫 화면 검색칸을 누르면(키보드가 뜸) 가운데가 아니라 위로 붙여 검색칸·예시가 키보드 위에 */
+@media (max-width: 700px) {
+  body.typing .landing { min-height: 0; place-items: start center; padding: 14px 16px 24px; }
+  body.typing .landing-in { gap: 12px; }
+  body.typing .hero-logo img { width: 56px; height: 56px; }
+  body.typing .hero-logo .word { font-size: 32px; }
+  body.typing .landing .tag { display: none; }
+}
 .landing-in { width: min(680px, 100%); display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .hero-logo { display: flex; align-items: center; gap: 10px; }
 .hero-logo img { width: 84px; height: 84px; filter: drop-shadow(0 2px 0 rgba(23,32,42,.25)); animation: bob 2.8s ease-in-out infinite; }
