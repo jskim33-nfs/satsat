@@ -40,6 +40,17 @@ def make_reranker(key: str) -> Reranker:
     raise KeyError(f"알 수 없는 재정렬 모델: {key} (가능: {', '.join(RERANKERS)})")
 
 
+STTS = ("whisper",)  # 음성 인식 (D-39, 이 PC에서만)
+
+
+def make_stt(key: str, *, hotwords: str = ""):  # noqa: ANN201 — WhisperSTT (선택 의존성)
+    if key == "whisper":
+        from satsat.models.stt import WhisperSTT
+
+        return WhisperSTT(hotwords=hotwords)
+    raise KeyError(f"알 수 없는 음성 인식 모델: {key} (가능: {', '.join(STTS)})")
+
+
 def make_embedder(key: str, client: OllamaClient | None = None) -> Embedder:
     if key not in EMBEDDERS:
         raise KeyError(f"알 수 없는 임베딩 모델: {key} (가능: {', '.join(EMBEDDERS)})")

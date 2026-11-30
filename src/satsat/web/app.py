@@ -35,6 +35,7 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from satsat import updates
 from satsat.answer import NOT_FOUND, Sentence, answer_from_evidence, answer_stream, build_evidence
@@ -45,7 +46,7 @@ from satsat.extract.figures import fig_summary
 from satsat.extract.ocrjob import ensure_schema as ocr_schema
 from satsat.extract.ocrjob import low_agreement_pages, ocr_summary, page_ocr_info
 from satsat.index.neardup import list_splits, load_groups, rebuild_groups, split_out, unsplit
-from satsat.models.base import ChatModel
+from satsat.models.base import ChatModel, ModelError
 from satsat.search.provider import LocalSearchProvider, SearchRequest
 from satsat.security import auth
 from satsat.security.watermark import stamp
@@ -74,7 +75,8 @@ PAGE_STRIP = 4  # 원본 화면 쪽 띠: 앞뒤로 이만큼
 MATCH_LINES = 3  # 원본 화면 "검색어와 맞는 부분" 줄 수
 MATCH_LINE_CHARS = 300
 HIT_PAGES_MAX = 20  # 원본 화면 "이 문서에서 검색에 걸린 다른 쪽" 최대 개수
-RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20}
+RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20, "voice": 30}
+MAX_AUDIO_BYTES = 2_000_000  # 마이크 녹음 한 번 (압축된 30초 남짓이면 수백 KB)
 ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
 LOW_RELEVANCE = 0.05  # 재정렬 점수가 이보다 낮은 결과는 화면에서 접는다 (bge 기준, D-35)
 # 같은 사용자·같은 질문은 이 시간 안에 다시 찾거나 만들지 않는다 (원본 보고 돌아올 때)
@@ -94,6 +96,7 @@ class AppContext:
     chat: ChatModel | None = None  # 답변 모델 (None이면 답변 끔)
     answer_prompt: str = ""  # 도메인 팩 prompts/answer.md
     examples: tuple[str, ...] = ()  # 도메인 팩 예시 질문 (첫 화면)
+    stt: Any = None  # 음성 인식 (None이면 마이크 버튼 없음, D-39)
     pack_title: str = ""
     group_of: dict[str, str] = field(default_factory=dict)  # 유사 중복 묶음: sha256 → 묶음 ID
     lock: threading.RLock = field(default_factory=threading.RLock)
@@ -305,6 +308,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             "answer_model": ctx.chat.model_id if ctx.chat is not None else None,
             "pack_title": ctx.pack_title,
             "examples": list(ctx.examples),
+            "voice": ctx.stt is not None,
         }
 
     @app.get("/api/history")
@@ -430,6 +434,26 @@ def create_app(ctx: AppContext) -> FastAPI:
             with ctx.lock:
                 _cache_put(ctx.answer_cache, key, payload)
         return payload
+
+    @app.post("/api/transcribe")
+    async def api_transcribe(request: Request) -> dict:
+        """검색창 마이크: 녹음(브라우저가 압축한 webm·mp4 등) → 글. 이 PC에서만 인식하고,
+        음성은 메모리에서만 다룬다(저장·로그 없음). 검색은 이 글로 따로 한다(그때 감사 로그)."""
+        session_of(request)
+        limit(request, "voice")
+        if ctx.stt is None:
+            raise HTTPException(503, "음성 인식이 꺼져 있습니다.")
+        size = int(request.headers.get("content-length") or 0)
+        if size > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "녹음이 너무 깁니다.")
+        audio = await request.body()
+        if not audio or len(audio) > MAX_AUDIO_BYTES:
+            raise HTTPException(413 if audio else 400, "녹음이 비었거나 너무 깁니다.")
+        try:
+            text = await run_in_threadpool(ctx.stt.transcribe, audio)
+        except ModelError as e:
+            raise HTTPException(422, str(e)) from None
+        return {"text": text}
 
     @app.post("/api/answer")
     def api_answer(body: AnswerBody, request: Request) -> dict:
@@ -894,6 +918,16 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         from satsat.models import make_chat
 
         chat = make_chat(settings, settings.answer_model)  # 외부 모델은 설정이 꺼져 있으면 예외
+    stt = None
+    if settings.stt and settings.stt != "off":
+        from satsat.models.base import ModelError
+        from satsat.models.registry import make_stt
+
+        try:  # 분야 용어(팩 용어 사전)를 인식 힌트로 — 엔진은 분야를 모르고 사전만 읽는다
+            hot = ", ".join(t.canonical for t in pack.glossary.terms)
+            stt = make_stt(settings.stt, hotwords=hot)  # 모델은 마이크를 처음 쓸 때 올린다
+        except (ModelError, KeyError) as e:
+            print(f"음성 인식을 쓸 수 없어 끕니다: {type(e).__name__}", flush=True)
     return AppContext(
         settings,
         storage,
@@ -902,6 +936,7 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         chat=chat,
         answer_prompt=pack.prompts.get("answer", ""),
         examples=pack.examples,
+        stt=stt,
         pack_title=pack.title,
         group_of=groups,
         doc_code=pack.doc_code,

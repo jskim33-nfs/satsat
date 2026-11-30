@@ -290,6 +290,17 @@
 - 한계: Funnel은 베타·대역폭 제한(비공개 수치), 포트는 443·8443·10000만
 - 상태: 확정
 
+**D-39 | 2026-11-30 | 검색창 마이크: 이 PC에서 Whisper로 음성 인식 → 바로 검색**
+- 비교: 브라우저 내장 음성인식(Chrome은 Google 서버로 음성을 보냄)·휴대폰 키보드 받아쓰기(Google·Apple 서버) — 사용자 질의어가 외부로 나가 SECURITY 4절과 충돌. **이 PC에서 인식**(사용자 선택)
+- 모델: Whisper large-v3-turbo(CTranslate2 변환 `mobiuslabsgmbh/faster-whisper-large-v3-turbo`, MIT, 1.5GB, `E:\models\`), 실행기 faster-whisper 1.2.1(MIT)·ctranslate2·av(PyAV). 사용자 승인 2026-11-30
+- 측정(Windows 음성 합성 한국어 5문장, 휴대폰처럼 opus 32kbps로 바꿔 약 15KB): CPU int8 16스레드 **약 3.6초**(Whisper는 짧은 말도 30초로 채워 길이와 상관없음) · GPU int8_float16 **약 0.1초**(첫 회 약 3초). GPU에 같이 올려도 답변 모델(gemma 31b)은 100% GPU, 답변 1.4초 그대로(GPU 메모리 31/32GB)
+- 분야 용어: 도메인 팩 용어 사전의 표제어를 hotwords로 — '리트미온 → 리튬이온배터리', '포탄캔 → 부탄캔' 바로잡힘. '용융흔'은 합성 음성에서 '용융은'(사람 발음으로 다시 확인 필요)
+- 동작: 🎤 누름 → 말소리 감지(처음 0.3초 소음 기준, 말이 끝나고 1.1초 조용하면 멈춤, 최대 12초) → `/api/transcribe`(로그인·CSRF·속도 제한 분당 30·2MB 제한) → 메모리에서만 인식(저장·로그 없음) → 검색창에 넣고 바로 검색. 모델은 처음 쓸 때 올리고 10분 안 쓰면 내림(GPU 메모리 돌려주기)
+- 설치 주의: faster-whisper의 의존성 onnxruntime(CPU판)이 onnxruntime-directml(재정렬)을 덮어써 깨뜨림 → `--no-deps` (실제로 한 번 깨져서 다시 설치함)
+- GPU용 cuBLAS(cublas64_12.dll·cublasLt64_12.dll, 약 790MB, cuDNN은 불필요)는 승인 대기 — 없으면 CPU로 자동 동작. `SATSAT_CUDA_DLL_DIR` 또는 pip `nvidia-cublas-cu12`
+- 설정 `SATSAT_STT`(기본 whisper, 빈 값·off면 끔)
+- 상태: 확정 (GPU 라이브러리는 승인 후)
+
 ## 미결정
 
 | Q | 내용 | 후보 |

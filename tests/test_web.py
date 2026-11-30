@@ -389,3 +389,40 @@ def test_screen_shells_cacheable_but_data_not(client) -> None:
     r = client.get("/")
     # 로그아웃 뒤는 로그인 화면으로
     assert r.status_code == 303 and r.headers["cache-control"] == "no-store"
+
+
+class _FakeSTT:
+    def __init__(self) -> None:
+        self.got: list[bytes] = []
+
+    def transcribe(self, audio: bytes) -> str:
+        self.got.append(audio)
+        return "접근 제어 정책"
+
+
+def test_transcribe_voice(client, ctx) -> None:
+    """검색창 마이크: 로그인·CSRF 필요, 꺼져 있으면 503, 너무 크면 413, 음성은 글로만 돌려준다."""
+    audio = b"\x1aE\xdf\xa3" + b"0" * 100  # webm 머리 흉내 (가짜 인식기는 내용을 안 본다)
+    hdr = {**H, "Content-Type": "audio/webm"}
+    assert client.post("/api/transcribe", content=audio, headers=hdr).status_code == 401
+    _login(client)
+    assert client.get("/api/me").json()["voice"] is False
+    assert client.post("/api/transcribe", content=audio, headers=hdr).status_code == 503
+    ctx.stt = _FakeSTT()
+    assert client.get("/api/me").json()["voice"] is True
+    assert client.post("/api/transcribe", content=audio,
+                       headers={"Content-Type": "audio/webm"}).status_code == 403  # fmt: skip
+    r = client.post("/api/transcribe", content=audio, headers=hdr)
+    assert r.status_code == 200 and r.json() == {"text": "접근 제어 정책"}
+    assert ctx.stt.got == [audio]
+    big = b"0" * 2_000_001
+    assert client.post("/api/transcribe", content=big, headers=hdr).status_code == 413
+    assert client.post("/api/transcribe", content=b"", headers=hdr).status_code == 400
+
+
+def test_whisper_needs_model_file(tmp_path) -> None:
+    from satsat.models.base import ModelError
+    from satsat.models.stt import WhisperSTT
+
+    with pytest.raises(ModelError):
+        WhisperSTT(tmp_path)  # model.bin 없음 → 웹 서버는 마이크 없이 뜬다

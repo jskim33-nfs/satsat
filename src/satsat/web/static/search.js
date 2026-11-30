@@ -383,6 +383,7 @@ async function fromUrl() {
 window.addEventListener("popstate", fromUrl);
 initHeader().then((me) => {
   answerEnabled = Boolean(me.answer_model);
+  setupVoice(Boolean(me.voice));
   document.getElementById("doc-count").textContent = `문서 ${me.documents.toLocaleString("ko-KR")}건`;
   document.getElementById("facts").textContent =
     `색인된 자료 ${me.documents.toLocaleString("ko-KR")}건${me.pack_title ? ` · ${me.pack_title}` : ""}`;
@@ -395,3 +396,125 @@ initHeader().then((me) => {
   }
   fromUrl();
 });
+
+// ───────── 말로 검색 (D-39) ─────────
+// 녹음 → 이 PC의 서버가 글로 바꿈(음성은 외부로 안 나감) → 바로 검색.
+// 말이 끝나고 잠깐 조용하면 저절로 멈춘다. 한 번 더 누르면 바로 멈춘다.
+const VOICE = {
+  silenceMs: 1100, // 말이 끝난 뒤 이만큼 조용하면 멈춤
+  maxMs: 12000, // 최대 녹음 길이
+  noSpeechMs: 6000, // 이때까지 말이 없으면 그만
+};
+let voiceRec = null;
+
+function pickMime() {
+  for (const m of ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"]) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+  }
+  return "";
+}
+
+function voiceState(btn, input, state, note) {
+  btn.classList.toggle("rec", state === "rec");
+  btn.classList.toggle("busy", state === "busy");
+  btn.setAttribute("aria-pressed", state === "rec" ? "true" : "false");
+  input.placeholder = note || "무엇을 찾을까요?";
+}
+
+async function startVoice(btn, input) {
+  if (voiceRec) {
+    voiceRec.stop(); // 한 번 더 누르면 바로 멈춤
+    return;
+  }
+  if (btn.classList.contains("busy")) return;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (e) {
+    voiceState(btn, input, "", e && e.name === "NotAllowedError" ? "마이크 사용을 허용해 주세요" : "마이크를 쓸 수 없습니다");
+    return;
+  }
+  const mime = pickMime();
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
+  const chunks = [];
+  rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+
+  // 말소리 감지: 처음 0.3초로 주변 소음 크기를 재고, 그보다 확실히 크면 '말하는 중'
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const an = ac.createAnalyser();
+  an.fftSize = 1024;
+  ac.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const t0 = performance.now();
+  let floor = 0.004, floorN = 0, spoke = false, lastLoud = t0, heard = false;
+  const tick = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const v of buf) sum += v * v;
+    const rms = Math.sqrt(sum / buf.length);
+    const now = performance.now();
+    if (now - t0 < 300) {
+      floor = (floor * floorN + rms) / ++floorN;
+      return;
+    }
+    if (rms > Math.max(0.015, floor * 3)) {
+      spoke = true;
+      heard = true;
+      lastLoud = now;
+    }
+    if ((spoke && now - lastLoud > VOICE.silenceMs) || now - t0 > VOICE.maxMs || (!spoke && now - t0 > VOICE.noSpeechMs)) {
+      rec.stop();
+    }
+  }, 100);
+
+  rec.onstop = async () => {
+    clearInterval(tick);
+    stream.getTracks().forEach((t) => t.stop());
+    ac.close();
+    voiceRec = null;
+    if (!heard) {
+      voiceState(btn, input, "", "말씀을 듣지 못했어요. 마이크를 다시 눌러 주세요");
+      return;
+    }
+    voiceState(btn, input, "busy", "알아듣는 중…");
+    const blob = new Blob(chunks, { type: rec.mimeType || mime || "audio/webm" });
+    try {
+      const res = await fetch("/api/transcribe", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": blob.type, "X-Satsat": "1" },
+        body: blob,
+      });
+      if (res.status === 401) {
+        location.href = "/login";
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "음성 인식 실패");
+      const text = (data.text || "").trim();
+      voiceState(btn, input, "");
+      if (!text) {
+        input.placeholder = "잘 알아듣지 못했어요. 다시 말씀해 주세요";
+        return;
+      }
+      input.value = text;
+      submitQuery(text); // 인식이 끝나면 바로 검색 (사용자 결정 2026-11-30)
+    } catch (e) {
+      voiceState(btn, input, "", e.message);
+    }
+  };
+  voiceRec = rec;
+  input.value = "";
+  voiceState(btn, input, "rec", "듣는 중… 말이 끝나면 바로 찾아요");
+  rec.start();
+}
+
+function setupVoice(enabled) {
+  const ok = enabled && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && window.isSecureContext;
+  for (const [f, input] of [[form, qInput], [landingForm, q0]]) {
+    const btn = f.querySelector(".mic");
+    if (!btn) continue;
+    btn.hidden = !ok;
+    if (ok) btn.addEventListener("click", () => startVoice(btn, input));
+  }
+}

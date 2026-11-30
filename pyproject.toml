@@ -33,6 +33,14 @@ rerank = [
     "tokenizers>=0.20",
 ]
 
+# 검색창 마이크 음성 인식 (D-39, 사용자 승인 2026-11-30). faster-whisper 자체는 의존성에 onnxruntime(CPU판)이
+# 있어 onnxruntime-directml을 덮어써 깨뜨린다 → 이 묶음을 설치한 뒤 따로:
+#   pip install --no-deps faster-whisper==1.2.1   (onnxruntime 모듈은 onnxruntime-directml이 제공)
+voice = [
+    "ctranslate2>=4.5",
+    "av>=12",
+]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
