@@ -7,6 +7,7 @@ from satsat.answer.core import (
     Sentence,
     answer,
     answer_from_evidence,
+    answer_stream,
     build_evidence,
     build_messages,
     verify,
@@ -14,5 +15,6 @@ from satsat.answer.core import (
 
 __all__ = [
     "NOT_FOUND", "AnswerResult", "Evidence", "Sentence", "answer", "answer_from_evidence",
+    "answer_stream",
     "build_evidence", "build_messages", "verify",
 ]  # fmt: skip

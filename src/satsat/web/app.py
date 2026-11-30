@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import queue
 import re
 import subprocess
 import sys
@@ -25,12 +26,18 @@ from typing import Any
 
 import sqlcipher3
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from satsat import updates
-from satsat.answer import NOT_FOUND, answer_from_evidence, build_evidence
+from satsat.answer import NOT_FOUND, Sentence, answer_from_evidence, answer_stream, build_evidence
 from satsat.config import Settings
 from satsat.convert.pipeline import list_failures
 from satsat.extract.figures import ensure_schema as fig_schema
@@ -351,9 +358,8 @@ def create_app(ctx: AppContext) -> FastAPI:
             _cache_put(ctx.search_cache, key, payload)
         return payload
 
-    @app.post("/api/answer")
-    def api_answer(body: AnswerBody, request: Request) -> dict:
-        """근거 기반 답변. 검색 결과 화면과 따로 불러 검색이 답변 생성을 기다리지 않게 한다."""
+    def _answer_start(body: AnswerBody, request: Request) -> tuple[tuple, dict | None, list]:
+        """(보관 키, 보관된 답 또는 None, 근거 묶음). 로그인·속도 제한·감사 로그 포함."""
         s = session_of(request)
         limit(request, "answer")
         if ctx.chat is None:
@@ -362,7 +368,7 @@ def create_app(ctx: AppContext) -> FastAPI:
         with ctx.lock:
             cached = _cache_get(ctx.answer_cache, key)
             if cached is not None:  # 돌아온 것: 다시 만들지 않음 (감사 로그는 처음 요청 때 남김)
-                return cached | {"cached": True}
+                return key, cached | {"cached": True}, []
             # 답변 근거는 재정렬 없이 (재정렬하면 화재 답변 근거 정확도 100 → 95%, D-35)
             hits = ctx.provider.search(
                 SearchRequest(
@@ -371,8 +377,9 @@ def create_app(ctx: AppContext) -> FastAPI:
             )
             evidence = build_evidence(ctx.conn, hits, group_of=ctx.group_of, question=body.q)
             auth.audit(ctx.conn, s.username, "answer", body.q, _ip(request))
-        with ctx.gpu_lock:  # 모델 호출은 DB 잠금 밖에서 (검색·열람이 기다리지 않게)
-            res = answer_from_evidence(body.q, evidence, ctx.chat, pack_prompt=ctx.answer_prompt)
+        return key, None, evidence
+
+    def _answer_payload(key: tuple, q: str, res: Any) -> dict:
         thumbs: dict[tuple[str, int], str] = {}
         with ctx.lock:
             for e in res.cited:
@@ -382,7 +389,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                 if row:
                     thumbs[(e.doc_id, e.page_no)] = f"/img/{row[0]}"
         payload = {
-            "query": body.q,
+            "query": q,
             "found": res.found,
             "not_found_text": NOT_FOUND,
             "model": res.model,
@@ -410,6 +417,60 @@ def create_app(ctx: AppContext) -> FastAPI:
             with ctx.lock:
                 _cache_put(ctx.answer_cache, key, payload)
         return payload
+
+    @app.post("/api/answer")
+    def api_answer(body: AnswerBody, request: Request) -> dict:
+        """근거 기반 답변. 검색 결과 화면과 따로 불러 검색이 답변 생성을 기다리지 않게 한다."""
+        key, cached, evidence = _answer_start(body, request)
+        if cached is not None:
+            return cached
+        with ctx.gpu_lock:  # 모델 호출은 DB 잠금 밖에서 (검색·열람이 기다리지 않게)
+            res = answer_from_evidence(body.q, evidence, ctx.chat, pack_prompt=ctx.answer_prompt)
+        return _answer_payload(key, body.q, res)
+
+    @app.post("/api/answer/stream")
+    def api_answer_stream(body: AnswerBody, request: Request) -> StreamingResponse:
+        """답변을 만들어지는 대로 (줄마다 JSON). 검증을 마친 문장만 {"type": "sentence"}로
+        하나씩, 끝에 /api/answer와 같은 최종 답 {"type": "done"}. 생성은 따로 도는 일꾼이
+        끝까지 하고 보관한다 — 브라우저가 중간에 떠나도 다음 요청은 보관된 답을 받는다."""
+        key, cached, evidence = _answer_start(body, request)
+        by_n = {e.n: e for e in evidence}
+
+        def line(obj: dict) -> bytes:
+            return (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
+
+        if cached is not None:
+            return StreamingResponse(
+                iter([line(cached | {"type": "done"})]), media_type="application/x-ndjson"
+            )
+        out: queue.Queue = queue.Queue()
+        chat = ctx.chat
+
+        def work() -> None:
+            try:
+                with ctx.gpu_lock:
+                    for ev in answer_stream(body.q, evidence, chat, pack_prompt=ctx.answer_prompt):
+                        if isinstance(ev, Sentence):
+                            cites = [{"n": n, "doc_id": by_n[n].doc_id, "title": by_n[n].title,
+                                      "page_no": by_n[n].page_no} for n in ev.evidence]  # fmt: skip
+                            out.put({"type": "sentence", "text": ev.text, "kind": ev.kind,
+                                     "evidence": list(ev.evidence), "cites": cites})  # fmt: skip
+                        else:
+                            out.put(_answer_payload(key, body.q, ev) | {"type": "done"})
+            except Exception as e:  # noqa: BLE001 — 화면에는 오류 종류만
+                out.put({"type": "done", "query": body.q, "found": False, "error": type(e).__name__,
+                         "not_found_text": NOT_FOUND, "sentences": [], "evidence": [], "lead": None,
+                         "seconds": 0, "cached": False})  # fmt: skip
+            finally:
+                out.put(None)
+
+        threading.Thread(target=work, daemon=True).start()
+
+        def gen() -> Any:
+            while (item := out.get()) is not None:
+                yield line(item)
+
+        return StreamingResponse(gen(), media_type="application/x-ndjson")
 
     @app.get("/api/page/{doc_id}/{page_no}")
     def api_page(

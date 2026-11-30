@@ -49,6 +49,18 @@ class FakeChat:
         return ModelResult(self.reply, self.model_id, {"eval_count": 5})
 
 
+@dataclass
+class StreamChat(FakeChat):
+    """generate_stream이 있는 모델: 답 글을 7글자씩 흘린다."""
+
+    def generate_stream(self, messages, *, schema=None):
+        self.calls.append((messages, schema))
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        for i in range(0, len(self.reply), 7):
+            yield self.reply[i : i + 7]
+
+
 def _reply(answerable: bool, *sentences: tuple[str, list, str]) -> str:
     return json.dumps(
         {"answerable": answerable,
@@ -139,6 +151,38 @@ def test_model_error_and_external_model() -> None:
         answer_from_evidence("질문", list(EV), FakeChat("{}", is_external=True))
 
 
+def test_complete_items_only_closed_objects() -> None:
+    from satsat.answer.core import complete_items
+
+    full = _reply(True, ('중괄호 } 와 따옴표 " 가 든 문장', [1], "summary"), ("둘째", [2], "quote"))
+    cut = full[: full.index("둘째")]  # 둘째 문장을 쓰는 중
+    ok, items = complete_items(cut)
+    assert ok is True and len(items) == 1 and items[0]["text"].startswith("중괄호 }")
+    assert complete_items(full)[1][1]["text"] == "둘째"
+    assert complete_items('{"answerable": fa') == (None, [])
+
+
+def test_answer_stream_yields_checked_sentences_then_same_final() -> None:
+    from satsat.answer import AnswerResult, Sentence, answer_from_evidence, answer_stream
+
+    reply = _reply(True, ("접근 제어 정책을 수립하고", [1], "quote"),
+                   ("지어낸 문장", [9], "summary"),
+                   ("근거에 없는 인용입니다", [2], "quote"))  # fmt: skip
+    events = list(answer_stream("질문", list(EV), StreamChat(reply)))
+    live = [e for e in events if isinstance(e, Sentence)]
+    final = events[-1]
+    assert isinstance(final, AnswerResult) and final.found
+    # 흘려 보낸 문장 = 최종 검증 문장 (근거 번호 없는 문장은 버리고, 근거에 없는 인용은 요약으로)
+    assert live == final.sentences
+    assert [s.kind for s in live] == ["quote", "summary"]
+    assert final.sentences == answer_from_evidence("질문", list(EV), FakeChat(reply)).sentences
+    # '답 없음'이면 문장을 흘리지 않는다
+    no = list(answer_stream("질문", list(EV), StreamChat(_reply(False, ("무엇", [1], "summary")))))
+    assert len(no) == 1 and not no[0].found
+    err = list(answer_stream("질문", list(EV), StreamChat(ModelError("x"))))
+    assert err[-1].error == "ModelError"
+
+
 def test_prompt_shape() -> None:
     msgs = build_messages("접근통제 정책은?", EV, pack_prompt="분야 보강 문장")
     assert msgs[0]["role"] == "system" and msgs[0]["content"].startswith(SYSTEM_PROMPT)
@@ -221,3 +265,30 @@ def test_answer_api(ctx) -> None:
     assert data["found"] is False and data["not_found_text"] == NOT_FOUND
     assert data["sentences"] == [] and data["evidence"] == []
     assert client.post("/api/answer", json=body).status_code == 403  # CSRF 헤더 필수
+
+
+def test_answer_stream_api(ctx) -> None:
+    client = TestClient(create_app(ctx), base_url="https://testserver", follow_redirects=False)
+    body = {"q": "접근 제어 정책"}
+    assert client.post("/api/answer/stream", json=body, headers=H).status_code == 401
+    client.post("/api/login", json={"username": "reviewer", "password": PW}, headers=H)
+    assert client.post("/api/answer/stream", json=body).status_code == 403  # CSRF 헤더 필수
+    ctx.chat = StreamChat(_reply(True, ("접근 제어 정책을 수립하고", [1], "quote"),
+                                 ("지어낸 문장", [9], "summary")))  # fmt: skip
+    r = client.post("/api/answer/stream", json=body, headers=H)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
+    lines = [json.loads(x) for x in r.text.splitlines() if x.strip()]
+    assert [x["type"] for x in lines] == ["sentence", "done"]
+    assert lines[0]["cites"][0]["n"] == 1 and len(lines[0]["cites"][0]["doc_id"]) == 64
+    done = lines[-1]
+    assert done["found"] and done["sentences"][0]["text"] == lines[0]["text"]
+    assert done["evidence"][0]["thumb"].startswith("/img/") and done["lead"] == 1
+    # 보관된 답: 모델을 다시 부르지 않고 최종 답 한 줄
+    again = [
+        json.loads(x)
+        for x in client.post("/api/answer/stream", json=body, headers=H).text.splitlines()
+    ]
+    assert len(again) == 1 and again[0]["type"] == "done" and again[0]["cached"] is True
+    assert len(ctx.chat.calls) == 1
+    # 일반 답변 경로도 같은 보관분을 쓴다
+    assert client.post("/api/answer", json=body, headers=H).json()["cached"] is True

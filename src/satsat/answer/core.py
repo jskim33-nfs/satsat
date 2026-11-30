@@ -16,7 +16,7 @@ import json
 import re
 import time
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from difflib import SequenceMatcher
@@ -217,6 +217,75 @@ def match_quote(quote: str, texts: Sequence[str]) -> str | None:
     return best[1] if best[0] >= QUOTE_MATCH and best[1] else None
 
 
+class SentenceChecker:
+    """모델이 쓴 문장 하나 검증: 근거 번호가 실제 근거에 있어야 하고, '원문 인용'은 근거에
+    글자 그대로 있어야 한다(거의 같으면 근거 원문으로 고치고, 아니면 'AI 요약'으로 낮춘다).
+    한 번에 받은 답(verify)과 흘려 받는 답(answer_stream)이 같은 검사를 쓴다."""
+
+    def __init__(self, evidence: Sequence[Evidence]) -> None:
+        self.by_n = {e.n: _norm(e.text) for e in evidence}
+        self.raw_by_n = {e.n: e.text for e in evidence}
+
+    def __call__(self, item: object) -> Sentence | None:
+        if not isinstance(item, dict):
+            return None
+        text = _MARK_RE.sub("", str(item.get("text") or "")).strip()
+        raw_ids = item.get("evidence") if isinstance(item.get("evidence"), list) else []
+        ids = tuple(dict.fromkeys(n for n in raw_ids if isinstance(n, int) and n in self.by_n))
+        if not text or not ids or text == NOT_FOUND:
+            return None
+        kind = "quote" if item.get("kind") == "quote" else "summary"
+        downgraded = fixed = False
+        if kind == "quote":
+            q = _norm(text.strip(_QUOTE_CHARS))
+            if not q or not any(q in self.by_n[n] for n in ids):
+                source = match_quote(text.strip(_QUOTE_CHARS), [self.raw_by_n[n] for n in ids])
+                if source:  # 거의 같으면 근거 원문 그대로로 바로잡는다
+                    text, fixed = source, True
+                else:
+                    kind, downgraded = "summary", True
+        return Sentence(text, ids, kind, downgraded, fixed)
+
+
+def complete_items(partial: str) -> tuple[bool | None, list[object]]:
+    """만들어지는 중인 답(JSON 앞부분)에서 (answerable 값, 다 쓴 sentences 항목들).
+
+    sentences 배열 안에서 괄호가 닫힌 객체만 꺼낸다 — 쓰는 중인 마지막 문장은 아직 없음."""
+    m = re.search(r'"answerable"\s*:\s*(true|false)', partial)
+    answerable = None if m is None else m.group(1) == "true"
+    m = re.search(r'"sentences"\s*:\s*\[', partial)
+    if m is None:
+        return answerable, []
+    items: list[object] = []
+    depth, start, in_str, esc = 0, -1, False, False
+    for i in range(m.end(), len(partial)):
+        c = partial[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif c == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0 and start >= 0:
+                try:
+                    items.append(json.loads(partial[start : i + 1]))
+                except json.JSONDecodeError:
+                    items.append(None)
+                start = -1
+        elif c == "]" and depth == 0:
+            break
+    return answerable, items
+
+
 def verify(raw: str, evidence: Sequence[Evidence]) -> tuple[bool, list[Sentence], int, str]:
     """모델 출력(JSON) → (답 있음, 검증된 문장, 버린 문장 수, 오류 코드)."""
     try:
@@ -225,31 +294,15 @@ def verify(raw: str, evidence: Sequence[Evidence]) -> tuple[bool, list[Sentence]
         return False, [], 0, "bad_json"
     if not isinstance(data, dict) or not isinstance(data.get("sentences", []), list):
         return False, [], 0, "bad_shape"
-    by_n = {e.n: _norm(e.text) for e in evidence}
-    raw_by_n = {e.n: e.text for e in evidence}
+    check = SentenceChecker(evidence)
     sentences: list[Sentence] = []
     dropped = 0
     for item in data.get("sentences") or []:
-        if not isinstance(item, dict):
+        s = check(item)
+        if s is None:
             dropped += 1
             continue
-        text = _MARK_RE.sub("", str(item.get("text") or "")).strip()
-        raw_ids = item.get("evidence") if isinstance(item.get("evidence"), list) else []
-        ids = tuple(dict.fromkeys(n for n in raw_ids if isinstance(n, int) and n in by_n))
-        if not text or not ids or text == NOT_FOUND:
-            dropped += 1
-            continue
-        kind = "quote" if item.get("kind") == "quote" else "summary"
-        downgraded = fixed = False
-        if kind == "quote":
-            q = _norm(text.strip(_QUOTE_CHARS))
-            if not q or not any(q in by_n[n] for n in ids):
-                source = match_quote(text.strip(_QUOTE_CHARS), [raw_by_n[n] for n in ids])
-                if source:  # 거의 같으면 근거 원문 그대로로 바로잡는다
-                    text, fixed = source, True
-                else:
-                    kind, downgraded = "summary", True
-        sentences.append(Sentence(text, ids, kind, downgraded, fixed))
+        sentences.append(s)
         if len(sentences) >= MAX_SENTENCES:
             break
     found = bool(data.get("answerable")) and bool(sentences)
@@ -297,3 +350,49 @@ def answer_from_evidence(
         found, sentences, evidence, chat.model_id, dropped, err,
         time.perf_counter() - t0, dict(out.usage),
     )  # fmt: skip
+
+
+def answer_stream(
+    question: str,
+    evidence: list[Evidence],
+    chat: ChatModel,
+    *,
+    pack_prompt: str = "",
+) -> Iterator[Sentence | AnswerResult]:
+    """답변을 만들어지는 대로: 검증을 마친 문장(Sentence)을 하나씩, 끝에 최종 결과(AnswerResult).
+
+    최종 결과는 다 받은 글을 verify로 한 번 더 검사한 것 — answer_from_evidence와 같다.
+    answerable이 false면 문장을 내보내지 않는다(모델이 '답 없음'이라 한 답에 문장을 보이지 않게)."""
+    if chat.is_external:
+        raise ModelError("외부 모델로 근거를 보내는 기능은 아직 없습니다 (external_ok 미구현).")
+    if not evidence:
+        yield AnswerResult(False, [], [], chat.model_id)
+        return
+    stream = getattr(chat, "generate_stream", None)
+    if stream is None:  # 흘려 받기를 못 하는 모델: 한 번에
+        yield answer_from_evidence(question, evidence, chat, pack_prompt=pack_prompt)
+        return
+    t0 = time.perf_counter()
+    check = SentenceChecker(evidence)
+    buf, sent = "", 0
+    shown = 0
+    try:
+        messages = build_messages(question, evidence, pack_prompt)
+        for piece in stream(messages, schema=RESPONSE_SCHEMA):
+            buf += piece
+            answerable, items = complete_items(buf)
+            if answerable is not True:
+                continue
+            for item in items[sent:]:
+                sent += 1
+                s = check(item)
+                if s is not None and shown < MAX_SENTENCES:
+                    shown += 1
+                    yield s
+    except ModelError as e:
+        yield AnswerResult(False, [], evidence, chat.model_id, error=type(e).__name__,
+                           seconds=time.perf_counter() - t0)  # fmt: skip
+        return
+    found, sentences, dropped, err = verify(buf, evidence)
+    yield AnswerResult(found, sentences, evidence, chat.model_id, dropped, err,
+                       time.perf_counter() - t0)  # fmt: skip

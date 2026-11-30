@@ -148,15 +148,21 @@ function renderDocs(docs) {
   low.forEach((d) => renderDoc(d, inner));
 }
 
+// 처음이거나 한동안 안 쓰면 AI 모델을 메모리에 올리느라 느리다 (D-36) — 오래 걸릴 때만 안내
+const SLOW_HINT = "처음 검색하거나 한동안 쓰지 않은 뒤에는 AI 모델을 불러오느라 10~20초쯤 걸릴 수 있습니다.";
+
 async function runSearch(q) {
   summary.textContent = "찾는 중…";
   list.replaceChildren();
+  const slow = setTimeout(() => { summary.textContent = `찾는 중… ${SLOW_HINT}`; }, 3000);
   let data;
   try {
     data = await api(`/api/search?q=${encodeURIComponent(q)}&mode=${MODE}&k=${RESULT_PAGES}`);
   } catch (e) {
     summary.textContent = e.message;
     return;
+  } finally {
+    clearTimeout(slow);
   }
   const docs = groupByDoc(data.hits, data.groups || {});
   const parts = [];
@@ -174,26 +180,17 @@ function citeLink(e) {
   return a;
 }
 
-async function runAnswer(q) {
-  if (!answerEnabled) return;
-  const seq = ++answerSeq;
-  answerBox.hidden = false;
+function renderSentence(s, byN) {
+  const li = el("li", s.kind === "quote" ? "sent quote" : "sent summary");
+  li.append(el("span", "kind", s.kind === "quote" ? "원문 인용" : "AI 요약"), el("span", "sent-text", s.text));
+  for (const n of s.evidence) if (byN.has(n)) li.append(citeLink(byN.get(n)));
+  answerBody.appendChild(li);
+}
+
+// 최종 답 (검증을 다시 한 결과) — 흘려 받은 문장들을 이것으로 바꿔 그린다
+function renderAnswer(data) {
   answerBody.replaceChildren();
   answerCites.replaceChildren();
-  answerFigure.hidden = true;
-  answerStatus.textContent = "근거를 읽고 답변을 쓰는 중… (수십 초 걸릴 수 있습니다)";
-  let data;
-  try {
-    data = await api("/api/answer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Satsat": "1" },
-      body: JSON.stringify({ q, mode: MODE }),
-    });
-  } catch (e) {
-    if (seq === answerSeq) answerStatus.textContent = `답변 실패: ${e.message}`;
-    return;
-  }
-  if (seq !== answerSeq) return;
   if (!data.found) {
     answerStatus.textContent = data.error
       ? `답변을 만들지 못했습니다 (${data.error}). 아래 검색 결과를 직접 확인하세요.`
@@ -202,12 +199,7 @@ async function runAnswer(q) {
   }
   answerStatus.textContent = data.cached ? "" : `${data.seconds}초`;
   const byN = new Map(data.evidence.map((e) => [e.n, e]));
-  for (const s of data.sentences) {
-    const li = el("li", s.kind === "quote" ? "sent quote" : "sent summary");
-    li.append(el("span", "kind", s.kind === "quote" ? "원문 인용" : "AI 요약"), el("span", "sent-text", s.text));
-    for (const n of s.evidence) if (byN.has(n)) li.append(citeLink(byN.get(n)));
-    answerBody.appendChild(li);
-  }
+  for (const s of data.sentences) renderSentence(s, byN);
   for (const e of data.evidence) {
     const row = el("a", "cite-row");
     row.href = viewUrl(e, e.n);
@@ -222,6 +214,71 @@ async function runAnswer(q) {
     answerFigure.querySelector(".cap").textContent = `근거 ${lead.n} · ${lead.page_no}쪽`;
     answerFigure.title = `${lead.title} · ${lead.page_no}쪽 열기`;
     answerFigure.hidden = false;
+  }
+}
+
+// 답변을 만들어지는 대로: 서버가 검증을 마친 문장을 한 줄씩 보내고, 끝에 최종 답을 보낸다
+async function runAnswer(q) {
+  if (!answerEnabled) return;
+  const seq = ++answerSeq;
+  answerBox.hidden = false;
+  answerBody.replaceChildren();
+  answerCites.replaceChildren();
+  answerFigure.hidden = true;
+  answerStatus.textContent = "근거를 읽고 답변을 쓰는 중…";
+  let started = false;
+  const slow = setTimeout(() => {
+    if (!started && seq === answerSeq) answerStatus.textContent = `근거를 읽고 답변을 쓰는 중… ${SLOW_HINT}`;
+  }, 5000);
+  const liveCites = new Map();
+  try {
+    const res = await fetch("/api/answer/stream", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-Satsat": "1" },
+      body: JSON.stringify({ q, mode: MODE }),
+    });
+    if (res.status === 401) {
+      location.href = "/login";
+      return;
+    }
+    if (!res.ok || !res.body) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(typeof body.detail === "string" ? body.detail : "요청 실패");
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (seq !== answerSeq) {
+        reader.cancel();
+        return;
+      }
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const lineText = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!lineText) continue;
+        const msg = JSON.parse(lineText);
+        if (msg.type === "sentence") {
+          if (!started) {
+            started = true;
+            answerStatus.textContent = "답변을 쓰는 중…";
+          }
+          for (const c of msg.cites) liveCites.set(c.n, c);
+          renderSentence(msg, liveCites);
+        } else if (msg.type === "done") {
+          renderAnswer(msg);
+        }
+      }
+    }
+  } catch (e) {
+    if (seq === answerSeq) answerStatus.textContent = `답변 실패: ${e.message}`;
+  } finally {
+    clearTimeout(slow);
   }
 }
 

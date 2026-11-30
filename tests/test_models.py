@@ -106,6 +106,17 @@ def test_chat_passes_images_and_schema(ollama, settings) -> None:
     assert body["stream"] is False and body["options"]["temperature"] == 0.0
 
 
+def test_chat_stream_sends_same_settings(ollama, settings) -> None:
+    chat = make_chat(settings, "ollama:gemma3:4b", OllamaClient(ollama.url))
+    assert (
+        "".join(chat.generate_stream([{"role": "user", "content": "질문"}], schema={"a": 1}))
+        == "답변"
+    )
+    _, body = ollama.requests[-1]
+    assert body["stream"] is True and body["format"] == {"a": 1}
+    assert body["options"] == {"temperature": 0.0, "num_ctx": 16384} and body["think"] is False
+
+
 @pytest.mark.parametrize("name", ["openai:gpt-x", "anthropic:claude-x"])
 def test_external_adapters_disabled_by_default(settings, name: str) -> None:
     assert settings.external_models_enabled is False

@@ -12,7 +12,7 @@ import ipaddress
 import json
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -51,6 +51,24 @@ class OllamaClient:
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            raise ModelError(f"Ollama {path} 오류 HTTP {e.code}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            raise ModelError(f"Ollama에 연결할 수 없습니다 ({type(e).__name__}).") from None
+
+    def post_stream(self, path: str, payload: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        """stream=True 응답: 줄마다 JSON 한 개를 돌려준다."""
+        req = urllib.request.Request(
+            self.base_url + path,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with self._opener.open(req, timeout=self.timeout) as resp:
+                for line in resp:
+                    if line.strip():
+                        yield json.loads(line)
         except urllib.error.HTTPError as e:
             raise ModelError(f"Ollama {path} 오류 HTTP {e.code}") from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
@@ -169,3 +187,24 @@ class OllamaChat:
             if isinstance(out.get(k), int)
         }
         return ModelResult(text=text, model=self.model_id, usage=usage)
+
+    def generate_stream(
+        self,
+        messages: Sequence[dict[str, str]],
+        *,
+        schema: dict[str, Any] | None = None,
+    ) -> Iterator[str]:
+        """생성 글을 만들어지는 대로 조각씩 (웹 답변을 흘려 보이기). 설정은 generate와 같다."""
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": [dict(m) for m in messages],
+            "stream": True,
+            "think": self.think,
+            "options": {"temperature": self.temperature, "num_ctx": self.num_ctx},
+        }
+        if schema is not None:
+            payload["format"] = schema
+        for part in self.client.post_stream("/api/chat", payload):
+            piece = (part.get("message") or {}).get("content")
+            if isinstance(piece, str) and piece:
+                yield piece
