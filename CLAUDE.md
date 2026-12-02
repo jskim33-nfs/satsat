@@ -69,4 +69,6 @@
 - FLUX schnell은 부정 지시('no flags')를 오히려 그린다 → 있는 것만 묘사, 글자 나올 장면(간판·화면 글자) 피하기, 앉은 단체 사진은 몸이 섞임
 - `pip install faster-whisper`는 의존성 onnxruntime(CPU판)이 onnxruntime-directml을 덮어써 둘 다 깨진다(서버가 DLL을 잡고 있으면 반쯤 덮임) → `--no-deps`로 설치
 - GPU 메모리가 넘쳐도 오류 없이 **느려지기만** 한다(Windows가 일반 메모리로 넘김, 답변 4~5배 느려짐). `ollama ps`는 100% GPU로 보임 → 성능 카운터 `GPU Process Memory(*)\Shared Usage`로 확인. 웹 서버 둘이 모델을 각자 올리는 것 주의
+- pypdfium2 `get_text_range`는 일부 PDF에서 낱말 끝에 U+FFFE·U+FFFF를 끼워 넣는다('작성￾') → 추출에서 버림(눈에 안 보여 토큰이 조용히 안 맞음)
+- 웹 서버가 임베딩 모델을 CPU에 올려 두면 옵션 없는 색인 임베딩도 그 CPU 모델을 쓴다(수십 배 느림) → 문서 임베딩은 `num_gpu`를 명시
 - 실험 스크립트가 작업 폴더(`work/`)에 원본 사본·변환 결과를 남기면 EFS여도 규칙 위반 → 실험 끝나면 정리(`clean`), 출품 전 `cli security-scan`으로 0건 확인

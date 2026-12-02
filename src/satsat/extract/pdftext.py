@@ -33,6 +33,11 @@ class TocEntry:
     page_no: int  # 1부터
 
 
+# U+FFFE·U+FFFF: 일부 PDF(한글 프로그램 PDF 출력 등)에서 get_text_range가 공백 앞에 끼워 넣는다
+# ('작성￾ 배경'). 글자가 아니므로 버린다 (2026-12-02, 행안부 「재난·사고 피해조사」)
+NONCHARS = "￾￿"
+
+
 def _is_garbled(c: str) -> bool:
     o = ord(c)
     if 0xE000 <= o <= 0xF8FF or o == 0xFFFD:
@@ -65,6 +70,8 @@ def _page_lines(textpage: pdfium.PdfTextPage) -> tuple[list[Line], int, int]:
     for i, c in enumerate(text):
         if c in "\r\n":
             flush()
+            continue
+        if c in NONCHARS:  # pdfium이 낱말 사이·줄 끝에 넣는 비문자 → 낱말에 붙어 검색이 안 됨
             continue
         buf.append(c)
         if not c.isspace():

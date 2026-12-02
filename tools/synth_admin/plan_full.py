@@ -876,7 +876,7 @@ def groups() -> list[str]:
 
 def questions(root: str) -> list[dict]:
     """실무자 질문 (정답을 안다): 시험판 30문항 + 틀로 만든 문항."""
-    from .plan_questions import full_questions, hard_questions
+    from .plan_questions import full_questions, hard_questions, public_questions
 
     qs = plan_slice.questions(root)
     # a012 '산불 끝나고 불탄 산이랑 집 찍은 현장 사진': 전체판에는 산불이 셋 → 다른 산불의
@@ -898,5 +898,8 @@ def questions(root: str) -> list[dict]:
             ]
     b = _build()
     return (
-        qs + full_questions(root, specs(), b["facts"]) + hard_questions(root, specs(), b["facts"])
+        qs
+        + full_questions(root, specs(), b["facts"])
+        + hard_questions(root, specs(), b["facts"])
+        + public_questions(root)
     )

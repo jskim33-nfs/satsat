@@ -21,6 +21,8 @@ import numpy as np
 from satsat.models.base import ModelError, ModelResult, l2_normalize
 
 DEFAULT_URL = "http://127.0.0.1:11434"
+# 층 수보다 크게 주면 전부 GPU. 옵션이 다르면 Ollama가 다시 올린다 (CPU에 올라 있던 것 → GPU)
+GPU_ALL_LAYERS = 999
 
 
 def _is_loopback(host: str) -> bool:
@@ -114,10 +116,12 @@ class OllamaEmbedder:
         self.query_on_cpu = False
         self.query_keep_alive: str | None = None  # 질문 임베딩 모델을 메모리에 둘 시간 (관리 화면)
 
-    def _embed(self, inputs: list[str], *, cpu: bool = False) -> np.ndarray:
+    def _embed(self, inputs: list[str], *, cpu: bool = False, gpu: bool = False) -> np.ndarray:
         payload: dict[str, Any] = {"model": self.model, "input": inputs, "truncate": True}
         if self.dimensions:
             payload["dimensions"] = self.dimensions
+        if gpu:  # 문서 임베딩: 웹 서버가 CPU에 올려 둔 것을 그대로 쓰면 수십 배 느리다
+            payload["options"] = {"num_gpu": GPU_ALL_LAYERS}
         if cpu:
             payload["options"] = {"num_gpu": 0}
             if self.query_keep_alive:
@@ -131,7 +135,9 @@ class OllamaEmbedder:
         if not texts:
             return np.zeros((0, self.dim), dtype=np.float32)
         parts = [
-            self._embed([self.document_prompt + t for t in texts[i : i + self.batch_size]])
+            self._embed(
+                [self.document_prompt + t for t in texts[i : i + self.batch_size]], gpu=True
+            )
             for i in range(0, len(texts), self.batch_size)
         ]
         return np.vstack(parts)

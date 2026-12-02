@@ -280,3 +280,23 @@ def test_index_reextracts_docs_from_old_extract_version(storage, conn, tmp_path:
         "WHERE t.chunk_id IS NULL"
     ).fetchone()[0]
     assert untokenized == 0
+
+
+class _FakeTextPage:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def get_text_range(self) -> str:
+        return self.text
+
+    def count_chars(self) -> int:
+        return -1  # 글자 크기는 쓰지 않게
+
+
+def test_pdf_nonchar_dropped() -> None:
+    """pdfium이 공백 앞에 끼우는 U+FFFE가 낱말에 붙지 않는다 (행안부 피해조사 PDF)."""
+    from satsat.extract.pdftext import _page_lines
+
+    lines, chars, garbled = _page_lines(_FakeTextPage("작성￾ 배경￾\r\n조사￿ 개요"))
+    assert [ln.text for ln in lines] == ["작성 배경", "조사 개요"]
+    assert garbled == 0 and chars == 8

@@ -61,7 +61,8 @@ def test_query_prompt_only_on_queries(ollama) -> None:
 
 
 def test_query_on_cpu_only_for_queries(ollama) -> None:
-    """웹 서버: 질문 한 줄만 CPU(num_gpu 0) — 색인의 문서 임베딩은 그대로 GPU."""
+    """웹 서버: 질문 한 줄만 CPU(num_gpu 0) — 색인의 문서 임베딩은 GPU를 명시해 요청한다.
+    명시하지 않으면 웹 서버가 CPU에 올려 둔 모델을 그대로 써 수십 배 느려진다 (2026-12-02)."""
     emb = make_embedder("qwen3-embedding-4b", OllamaClient(ollama.url))
     emb.query_on_cpu = True
     ollama.requests.clear()
@@ -69,7 +70,7 @@ def test_query_on_cpu_only_for_queries(ollama) -> None:
     emb.embed_documents(["문서"])
     (_, q), (_, d) = ollama.requests
     assert q["options"] == {"num_gpu": 0}
-    assert "options" not in d
+    assert d["options"]["num_gpu"] > 0
 
 
 def test_missing_model_and_errors_hide_input(ollama) -> None:

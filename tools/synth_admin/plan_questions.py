@@ -179,3 +179,66 @@ def hard_questions(root: str, specs: list[dict], facts: dict) -> list[dict]:
 
     return [{"id": f"a{n:03d}", "question": t, "type": qt, "answers": [{"doc": d, "pages": []} for d in docs]}
             for n, (qt, t, docs) in enumerate(qs, start=101)]  # fmt: skip
+
+
+def public_questions(root: str) -> list[dict]:
+    """실제 공개 문서 질문 (a201~, 2026-12-02): 2020~2025 정책브리핑 보도자료 · 업무계획 ·
+    재해연보(자연재난)·재난연감(사회재난). 정답은 문서 본문을 읽고 정함 (쪽은 PDF 쪽 번호)."""
+    from pathlib import Path
+
+    pub = Path(root).parent / "공개자료"
+    news = pub / "정책브리핑 보도자료"
+    books = pub / "행안부 통계 간행물"
+    plans = pub / "공개 PDF"
+    if not news.exists():
+        return []
+
+    def press(*prefix_words: str) -> list[tuple[str, list[int]]]:
+        """폴더 이름이 날짜 접두어로 시작하고 낱말을 모두 담은 보도자료의 파일 전부."""
+        date, *words = prefix_words
+        return [(str(f), []) for d in sorted(news.iterdir())
+                if d.name.startswith(date) and all(w in d.name for w in words)
+                for f in sorted(d.iterdir())]  # fmt: skip
+
+    def book(name: str, *pages: int) -> list[tuple[str, list[int]]]:
+        return [(str(books / name), list(pages))] if (books / name).exists() else []
+
+    def plan(name: str) -> list[tuple[str, list[int]]]:
+        return [(str(plans / name), [])] if (plans / name).exists() else []
+
+    yeonbo = [f"{y}년 재해연보(자연재난).pdf" for y in range(2020, 2025)]
+    qs: list[tuple[str, str, list[tuple[str, list[int]]]]] = [
+        # 보도자료 (2020~2025)
+        ("unspecified", "2020년 태풍 바비 올라올 때 긴급 대책회의 보도자료", press("20200824", "바비")),
+        ("unspecified", "긴급재난지원금 안내 문자에 있는 링크 누르지 말라고 한 보도자료",
+         press("20200503", "URL")),
+        ("unspecified", "풍수해보험료 정부 지원을 70% 넘게 해 준다는 게 언제부터였지?",
+         press("20201230", "풍수해보험료")),
+        ("unspecified", "태풍 힌남노 때 중대본 가동 보도자료", press("20220903", "힌남노")),
+        ("find_all", "이태원 사고 중대본 브리핑 자료 전부", press("2022", "이태원")),
+        ("unspecified", "태풍 카눈 북상할 때 중대본 몇 단계로 가동했어?", press("20230807", "카눈")),
+        ("find_all", "국가정보자원관리원 화재로 행정정보시스템 장애 났을 때 복구 현황 자료",
+         press("20250927", "화재 장애") + press("20251008", "국가정보자원관리원")
+         + press("20251020", "국가정보자원관리원")),
+        ("unspecified", "충주에서 지진 났을 때 규모가 얼마였지?", press("20250207", "충주")),
+        # 재해연보·재난연감 (표 숫자)
+        ("excel", "2022년 자연재난 재산피해 중에 호우 피해액이 얼마야?",
+         book("2022년 재해연보(자연재난).pdf", 12)),
+        ("excel", "2022년 자연재난 복구비에서 국고가 차지하는 비율",
+         book("2022년 재해연보(자연재난).pdf", 14)),
+        ("aggregate", "2020년에 호우로 사망·실종된 사람 몇 명이었지?",
+         [a for n in yeonbo for a in book(n)]),
+        ("excel", "2023년 사회재난 위기경보 발령 건수 재난 종류별로",
+         book("2023년 재난연감(사회재난).pdf", 53)),
+        ("excel", "2024년 화재사고 몇 건 났어? 시도별로도",
+         book("2024년 재난연감(사회재난).pdf", 32)),
+        ("unspecified", "2021년 사회재난 통계표 엑셀 파일", book("2021년 재난연감 통계표(사회재난).xlsx")),
+        ("unspecified", "안전취약계층 재난·사고 피해 실태 조사한 보고서", book("2025년 재난·사고 피해조사.pdf")),
+        # 업무계획
+        ("unspecified", "새 정부 들어서 행안부가 처음 한 업무보고", plan("행정안전부 2022 새정부 업무보고.pdf")),
+        ("unspecified", "2021년 행정안전부 업무계획", plan("행정안전부 2021 업무계획.pdf")),
+        ("unspecified", "2020년 행안부 업무계획에서 재난안전 분야 과제", plan("행정안전부 2020 업무계획.pdf")),
+    ]  # fmt: skip
+    return [{"id": f"a{n:03d}", "question": t, "type": qt,
+             "answers": [{"doc": d, "pages": p} for d, p in docs]}
+            for n, (qt, t, docs) in enumerate(qs, start=201) if docs]  # fmt: skip

@@ -19,9 +19,9 @@ from satsat.extract.pdftext import PageLines, read_pages, read_toc
 from satsat.extract.structure import build_chunks
 from satsat.store.storage import Storage
 
-EXTRACT_VERSION = (
-    3  # 2: 숫자뿐인 줄을 머리말로 지우지 않음 (표 숫자 행 보존) · 3: 엑셀 표 요약 조각
-)
+# 2: 숫자뿐인 줄을 머리말로 지우지 않음 (표 숫자 행 보존) · 3: 엑셀 표 요약 조각
+# 4: PDF 글자의 비문자 U+FFFE·U+FFFF 버림 (낱말에 붙어 키워드 검색이 안 되던 것)
+EXTRACT_VERSION = 4
 MIN_TEXT_CHARS = 10  # 이보다 적으면 글자 레이어 없음으로 본다
 GARBLED_RATIO = 0.1
 
