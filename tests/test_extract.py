@@ -300,3 +300,17 @@ def test_pdf_nonchar_dropped() -> None:
     lines, chars, garbled = _page_lines(_FakeTextPage("작성￾ 배경￾\r\n조사￿ 개요"))
     assert [ln.text for ln in lines] == ["작성 배경", "조사 개요"]
     assert garbled == 0 and chars == 8
+
+
+def test_short_heading_like_cells_join_one_chunk() -> None:
+    """표 칸이 글자 크기로 제목처럼 보여도 한 줄짜리 조각을 만들지 않는다 (2026-12-02).
+    '주무관 홍길동' 같은 2토큰 조각은 BM25 길이 보정으로 부풀어 사람 이름 질의를 가렸다."""
+    pages = [
+        P(1, (16, "담당자"), (16, "과장 가나다"), (16, "주무관 라마바"), (16, "연락처"),
+          (10, "000-000-0000"), (16, "제1장 개요"), (10, BODY)),
+    ]  # fmt: skip
+    chunks = build_chunks(pages)
+    texts = [c.text for c in chunks]
+    assert not any(t == "주무관 라마바" for t in texts)
+    assert any("주무관 라마바" in t and "연락처" in t for t in texts)
+    assert all(len(c.text) >= 10 for c in chunks)

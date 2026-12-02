@@ -274,7 +274,10 @@ def build_chunks(
             else:
                 level = heuristic_heading(ln, base, levels)
             if level is not None:
-                b.flush(page.page_no)
+                # 짧은 제목 줄만 쌓였으면 끊지 않고 다음 줄과 한 조각으로 — 표 칸('주무관 홍길동')이
+                # 글자 크기로 제목처럼 보여 한 줄짜리 조각이 되면 BM25 길이 보정으로 점수가 부푼다
+                if sum(len(s) + 1 for s in b.buf) >= MIN_CHARS:
+                    b.flush(page.page_no)
                 if match:
                     pending.remove(match)
                 b.set_heading(level, text)

@@ -5,12 +5,13 @@
 "시트 > 표 제목" 아래 "머리글: 값 · 머리글: 값" 형태의 청크를 따로 만든다.
 숫자만 있는 표(월별 통계 등)는 행 조각이 질의와 이어지지 않아 시트마다 표 요약 조각을 하나 더 둔다.
 쪽 번호는 가로 쪽 나눔으로 계산한 그 행이 인쇄되는 쪽 (근거 = 문서 + 쪽 번호 유지).
+표가 넓어 열이 옆 쪽으로 넘어가면 그 행 값이 가장 많이 찍힌 쪽 (이름만 있는 쪽을 열지 않게).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from satsat.extract.structure import PATH_SEP, Chunk
 
@@ -41,7 +42,33 @@ def _page_of(sheet: dict, row_index: int) -> int:
     return int(sheet.get("start_page", 1)) + min(within, max(int(sheet.get("pages", 1)) - 1, 0))
 
 
-def _row_lines(sheet: dict) -> tuple[str, list[tuple[int, str]]]:
+def _column_pages(sheet: dict, base: int) -> list[int]:
+    """열이 옆 쪽으로 넘어갈 때 같은 행이 찍힐 수 있는 쪽들. 인쇄 순서(아래 먼저·옆 먼저)를
+    모르므로 둘 다 후보로. 쪽 수가 가로 묶음 수 이하면 열 나눔이 없다."""
+    start, pages = int(sheet.get("start_page", 1)), int(sheet.get("pages", 1))
+    n_rows = len(sheet.get("breaks", [])) + 1
+    if pages <= n_rows:
+        return [base]
+    r, n_cols = base - start, -(-pages // n_rows)
+    cand = {start + c * n_rows + r for c in range(n_cols)}
+    cand |= {start + r * n_cols + c for c in range(n_cols)}
+    return sorted(p for p in cand if start <= p < start + pages)
+
+
+def _best_page(
+    sheet: dict, base: int, values: Sequence[str], page_tokens: Mapping[int, set[str]]
+) -> int:
+    cands = _column_pages(sheet, base)
+    if len(cands) == 1 or not page_tokens:
+        return base
+    toks = {t for v in values for t in v.split()}
+    # 값이 가장 많이 찍힌 쪽, 같으면 원래 계산한 쪽
+    return max(cands, key=lambda p: (len(toks & page_tokens.get(p, set())), p == base))
+
+
+def _row_lines(
+    sheet: dict, page_tokens: Mapping[int, set[str]] | None = None
+) -> tuple[str, list[tuple[int, str]]]:
     """(제목 경로, [(쪽, "머리글: 값 · …")]) — 머리글을 못 찾으면 빈 목록."""
     rows: list[list[str]] = sheet.get("rows") or []
     h = find_header(rows)
@@ -57,7 +84,9 @@ def _row_lines(sheet: dict) -> tuple[str, list[tuple[int, str]]]:
         pairs = [f"{header[j]}: {row[j]}" for j in cols if j < len(row) and row[j]]
         extra = [row[j] for j in _filled(row) if j not in cols]  # 머리글 없는 칸 값
         if pairs or extra:
-            lines.append((_page_of(sheet, i), " · ".join(pairs + extra)[:MAX_CHUNK_CHARS]))
+            values = [row[j] for j in _filled(row)]
+            page = _best_page(sheet, _page_of(sheet, i), values, page_tokens or {})
+            lines.append((page, " · ".join(pairs + extra)[:MAX_CHUNK_CHARS]))
     return path, lines
 
 
@@ -80,7 +109,14 @@ def _summary(sheet: dict, title: str) -> str | None:
     return "\n".join(parts)[:MAX_CHUNK_CHARS]
 
 
-def sheet_chunks(sheets: Sequence[dict], start_seq: int = 0, title: str = "") -> list[Chunk]:
+def sheet_chunks(
+    sheets: Sequence[dict],
+    start_seq: int = 0,
+    title: str = "",
+    page_texts: Mapping[int, str] | None = None,
+) -> list[Chunk]:
+    """page_texts: 인쇄 PDF의 쪽 글 (쪽 번호 → 글). 주면 열이 넘어간 표의 행을 값이 있는 쪽에."""
+    page_tokens = {p: set(t.split()) for p, t in (page_texts or {}).items()}
     out: list[Chunk] = []
     for sheet in sheets:
         summary = _summary(sheet, title)
@@ -94,7 +130,7 @@ def sheet_chunks(sheets: Sequence[dict], start_seq: int = 0, title: str = "") ->
                     SUMMARY_TYPE,
                 )
             )
-        path, lines = _row_lines(sheet)
+        path, lines = _row_lines(sheet, page_tokens)
         groups: list[tuple[int, list[str]]] = []
         for page, line in lines:
             last = groups[-1] if groups else None

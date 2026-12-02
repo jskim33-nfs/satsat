@@ -56,3 +56,33 @@ def test_rows_become_header_value_chunks_on_right_page() -> None:
 
 def test_sheet_without_header_is_skipped() -> None:
     assert sheet_chunks([{"name": "x", "rows": [["1", "2"], ["3", "4"]]}]) == []
+
+
+WIDE = {  # 열이 넓어 옆 쪽으로 넘어감: 1쪽 이름 열, 2쪽 값 열 (가로 나눔 없음)
+    "name": "물성",
+    "start_page": 1,
+    "pages": 2,
+    "first_row": 1,
+    "breaks": [],
+    "rows": [
+        ["물질명", "영문명", "인화점(℃)"],
+        ["가상물질A", "Virtual-A", "-20"],
+        ["가상물질B", "Virtual-B", "4"],
+    ],
+}
+
+
+def test_wide_sheet_row_goes_to_page_with_values() -> None:
+    texts = {1: "물질명\n가상물질A\n가상물질B", 2: "영문명 인화점(℃)\nVirtual-A -20\nVirtual-B 4"}
+    rows = [c for c in sheet_chunks([WIDE], page_texts=texts) if c.chunk_type == CHUNK_TYPE]
+    assert [c.page_no for c in rows] == [2, 2]
+    # 쪽 글을 모르면 예전처럼 첫 열 묶음 쪽
+    rows = [c for c in sheet_chunks([WIDE]) if c.chunk_type == CHUNK_TYPE]
+    assert [c.page_no for c in rows] == [1, 1]
+
+
+def test_row_split_sheet_keeps_row_page() -> None:
+    """가로 나눔만 있는 표(쪽 수 = 행 묶음 수)는 쪽 글이 있어도 계산한 쪽 그대로."""
+    texts = {3: "가상물질A -20", 4: "가상물질A 11 가상물질C 6 가상물질D"}
+    rows = [c for c in sheet_chunks([SHEET], page_texts=texts) if c.chunk_type == CHUNK_TYPE]
+    assert rows[0].page_no == 3 and rows[-1].page_no == 4

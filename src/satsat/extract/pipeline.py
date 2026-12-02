@@ -21,7 +21,8 @@ from satsat.store.storage import Storage
 
 # 2: 숫자뿐인 줄을 머리말로 지우지 않음 (표 숫자 행 보존) · 3: 엑셀 표 요약 조각
 # 4: PDF 글자의 비문자 U+FFFE·U+FFFF 버림 (낱말에 붙어 키워드 검색이 안 되던 것)
-EXTRACT_VERSION = 4
+# 5: 짧은 제목 줄(표 칸)만으로 조각을 끊지 않음 · 열이 넘어간 엑셀 행은 값이 있는 쪽으로
+EXTRACT_VERSION = 5
 MIN_TEXT_CHARS = 10  # 이보다 적으면 글자 레이어 없음으로 본다
 GARBLED_RATIO = 0.1
 
@@ -140,7 +141,8 @@ def extract_job(storage: Storage, conn: sqlcipher3.Connection, sha: str) -> Extr
 
         rel = conn.execute("SELECT MIN(rel_path) FROM files WHERE sha256=?", (sha,)).fetchone()[0]
         title = PurePath(rel.replace("\\", "/")).stem if rel else ""
-        chunks += sheet_chunks(sheets, start_seq=len(chunks), title=title)
+        texts = {p.page_no: "\n".join(ln.text for ln in p.lines) for p in pages}
+        chunks += sheet_chunks(sheets, start_seq=len(chunks), title=title, page_texts=texts)
     flags: set[str] = set()
     if toc:
         flags.add(FLAG_HEADINGS_FROM_TOC)
