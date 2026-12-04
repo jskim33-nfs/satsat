@@ -260,6 +260,8 @@ def disaster_specs(dz, idx: int) -> tuple[list[dict], list[dict], dict]:
     stages = [("1보", s, 0.35), ("2보", s + (e - s) / 2, 0.7), ("최종보", e, 1.0)]
     if s == e:
         stages = [("1보", s, 0.5), ("최종보", e, 1.0)]
+    if dz.ongoing:  # 진행 중: 마지막 보고(2보)가 지금까지의 누적 값
+        stages = [("1보", s, 0.45), ("2보", e, 1.0)]
     for n, day, ratio in stages:
         sf = _stage(F, ratio)
         fmt = "hwpx" if (n == "최종보" and s.year >= 2024) else "hwp"
@@ -352,7 +354,7 @@ def disaster_specs(dz, idx: int) -> tuple[list[dict], list[dict], dict]:
                    "total_row": ["합계", staff, ""]})  # fmt: skip
     did = f"{g}-damage-xlsx"
     ids["damage"] = did
-    out.append({"id": did, "group": g, "fmt": "xlsx", "date": str(e + timedelta(days=1)),
+    out.append({"id": did, "group": g, "fmt": "xlsx", "date": str(e if dz.ongoing else e + timedelta(days=1)),
                 "path": f"{folder}/{_noisy_name(f'{dz.name} 피해현황 집계', 'xlsx', e, rng)}", "sheets": sheets})  # fmt: skip
 
     # 재난문자 발송 내역 (엑셀)
@@ -427,6 +429,10 @@ def disaster_specs(dz, idx: int) -> tuple[list[dict], list[dict], dict]:
              "bullets": ["취약계층 보호 강화", "피해 조사 착수 준비", "- 중앙·지방 합동 조사단", "복구 재원 검토"]},
         ],
     })  # fmt: skip
+
+    # 진행 중 사건: 마무리 뒤에 나오는 문서(보도자료·복구계획·지원금·공문·카톡 최종보)는 아직 없다
+    if dz.ongoing:
+        return out, photos, {"must_sms": must_sms, **ids}
 
     # 보도자료 (PDF)
     thanks = PRESS_THANKS[idx % len(PRESS_THANKS)].format(r=dists[0])
@@ -876,7 +882,7 @@ def groups() -> list[str]:
 
 def questions(root: str) -> list[dict]:
     """실무자 질문 (정답을 안다): 시험판 30문항 + 틀로 만든 문항."""
-    from .plan_questions import full_questions, hard_questions, public_questions
+    from .plan_questions import full_questions, hard_questions, ongoing_questions, public_questions
 
     qs = plan_slice.questions(root)
     # a012 '산불 끝나고 불탄 산이랑 집 찍은 현장 사진': 전체판에는 산불이 셋 → 다른 산불의
@@ -902,4 +908,5 @@ def questions(root: str) -> list[dict]:
         + full_questions(root, specs(), b["facts"])
         + hard_questions(root, specs(), b["facts"])
         + public_questions(root)
+        + ongoing_questions(root, specs(), b["facts"])
     )

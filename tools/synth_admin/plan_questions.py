@@ -18,7 +18,8 @@ def full_questions(root: str, specs: list[dict], facts: dict) -> list[dict]:
     def add(text: str, *ids: str) -> None:
         qs.append((text, [path[i] for i in ids if i in path]))
 
-    for i, dz in enumerate(d for d in DISASTERS if d.key != "2024-fire"):
+    # 진행 중 사건은 최종보·보도자료가 없어 ongoing_questions(a301~)에서 따로 묻는다
+    for i, dz in enumerate(d for d in DISASTERS if d.key != "2024-fire" and not d.ongoing):
         f = facts[dz.key]
         name, year = dz.name, int(dz.start[:4])
         num_key = next(k for k, v in dz.facts.items() if isinstance(v, int) and k != "재난문자")
@@ -242,3 +243,29 @@ def public_questions(root: str) -> list[dict]:
     return [{"id": f"a{n:03d}", "question": t, "type": qt,
              "answers": [{"doc": d, "pages": p} for d, p in docs]}
             for n, (qt, t, docs) in enumerate(qs, start=201) if docs]  # fmt: skip
+
+
+def ongoing_questions(root: str, specs: list[dict], facts: dict) -> list[dict]:
+    """진행 중 사건 질문 (a301~): 최신 보고 고르기·지금까지 숫자·아직 없는 최종보 (2026-12-04)."""
+    path = {s["id"]: f"{root}\\{s['path'].replace('/', chr(92))}" for s in specs}
+    qs: list[tuple[str, str, list[str]]] = []
+    for dz in (d for d in DISASTERS if d.ongoing):
+        f = facts[dz.key]
+        d0 = dz.districts[0]
+        sms_head = f["must_sms"][len(d0) + 3 :][:18]
+        num_key = next(k for k, v in dz.facts.items() if isinstance(v, int) and k != "재난문자")
+        label = num_key.replace("_", " ")
+        qs += [
+            ("unspecified", f"{dz.name} 가장 최근 상황보고", [f["report-2보"]]),
+            ("unspecified", f"{dz.name} 지금까지 {label} 몇이야?", [f["report-2보"], f["damage"]]),
+            (
+                "unspecified",
+                f"{dz.name} 때 {d0}에 보낸 재난문자 중 '{sms_head}…' 로 시작하는 문구 전체",
+                [f["sms"]],
+            ),  # fmt: skip
+            # 아직 끝나지 않은 사건: 최종보는 없다 (2보로 대신 답하면 안 됨)
+            ("no_answer", f"{dz.name} 최종 상황보고", []),
+        ]
+    return [{"id": f"a{n:03d}", "question": t, "type": qt,
+             "answers": [{"doc": path[i], "pages": []} for i in ids if i in path]}
+            for n, (qt, t, ids) in enumerate(qs, start=301)]  # fmt: skip
