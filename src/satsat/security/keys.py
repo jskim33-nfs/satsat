@@ -63,9 +63,18 @@ class WindowsCredentialKeyProvider:
     키가 없으면 create=True일 때만 새로 만든다 (기존 데이터를 실수로 못 열게 되는 일 방지).
     """
 
-    def __init__(self, target: str = DEFAULT_CREDENTIAL_TARGET, *, create: bool = False) -> None:
+    def __init__(
+        self,
+        target: str = DEFAULT_CREDENTIAL_TARGET,
+        *,
+        create: bool = False,
+        user: str = "satsat",
+        comment: str = "샅샅 색인 데이터 마스터 키 - 삭제하면 색인을 열 수 없음",
+    ) -> None:
         self.target = target
         self.create = create
+        self.user = user  # 자격 증명 관리자에 보이는 이름 (이 키를 쓰는 다른 프로그램 PREP 등)
+        self.comment = comment
         self._cached: bytes | None = None
 
     def master_key(self) -> bytes:
@@ -106,9 +115,9 @@ class WindowsCredentialKeyProvider:
             {
                 "Type": win32cred.CRED_TYPE_GENERIC,
                 "TargetName": self.target,
-                "UserName": "satsat",
+                "UserName": self.user,
                 "CredentialBlob": base64.b64encode(key).decode("ascii"),
-                "Comment": "샅샅 색인 데이터 마스터 키 - 삭제하면 색인을 열 수 없음",
+                "Comment": self.comment,
                 "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
             },
             0,
