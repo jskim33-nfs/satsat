@@ -199,6 +199,10 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
 
 - [ ] 근거 영역 강조(bbox), Agent 기반 재검색, 추가 형식(DOCX 등)
 - [ ] cpu-client / server 실행 모드, 공용 DB provider
+- [ ] **답변 모델 후보: Qwen4-35B-A3B** (2026-12-04 공개 확인, 사용자: 기록만·나중에 확인)
+  - 특징: MoE(전체 35B, 토큰당 약 3B 계산 → 생성 속도 이점), 글·이미지·영상 입력, 문맥 100만, Apache 2.0. Ollama `qwen4:35b-a3b`(태그 표시 36~37GB), 4비트 약 21~27GB. 27B 일반형은 예고만, Max는 API 전용
+  - 걸리는 점: 5090(32GB)에서 재정렬 모델과 함께 올리면 넘칠 수 있음(넘치면 오류 없이 4~5배 느려짐), 한국어 평가 없음, 첫날 Ollama 지원(JSON 출력 등) 불안정 가능
+  - 시험 순서: ① 4비트판 GPU 전용·공유 메모리 측정 ② 화재·행정 답변 평가(`eval/run_answer_eval.py`) — 환각 0% 유지·답변율·근거 정확도가 gemma4:31b 이상, 초당 토큰 ③ 통과 시 OCR·그림 설명 표본 비교 ④ EVALUATION·DECISIONS 기록. 색인은 그대로(답변 모델만 교체)
 
 ### PREP 연동 (회의 사전 준비 도구, 별도 저장소 `E:\PREP-Deck`)
 
