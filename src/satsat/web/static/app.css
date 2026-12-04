@@ -123,6 +123,22 @@ body.home .top .brand, body.home .top .search { visibility: hidden; }
 .landing .search .field.has-mic input { padding-right: 52px; }
 .landing .search .mic { width: 40px; height: 40px; right: 7px; padding: 0; border-radius: 50%; }
 .landing .search .mic svg { width: 23px; height: 23px; }
+/* 사진으로 검색 (D-44): 마이크 왼쪽에. 마이크가 없으면 그 자리에 */
+.search .field.has-cam input { padding-right: 44px; }
+.search .field.has-mic.has-cam input { padding-right: 80px; }
+.search .cam { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.search .field.has-mic .cam { right: 41px; }
+.search .cam svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.search .cam:hover { color: var(--ink); background: var(--mark-soft); }
+.search .cam:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.search .cam.busy { background: var(--mark); color: var(--ink); cursor: progress; }
+.search .field.drop { outline: 2px dashed var(--action); outline-offset: 2px; border-radius: 8px; }
+.landing .search .field.has-cam input { padding-right: 52px; }
+.landing .search .field.has-mic.has-cam input { padding-right: 96px; }
+.landing .search .cam { width: 40px; height: 40px; right: 7px; }
+.landing .search .field.has-mic .cam { right: 49px; }
+.landing .search .cam svg { width: 23px; height: 23px; }
+.photo-note { margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--mark); background: var(--mark-soft); font-size: 13px; }
 .examples { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .examples button { border: 1px dashed var(--line); background: var(--surface); border-radius: 999px; padding: 3px 12px; font-size: 13px; }
 .examples button:hover { border-color: var(--action); color: var(--action); }

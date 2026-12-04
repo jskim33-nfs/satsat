@@ -334,10 +334,10 @@ async function loadHistory() {
   }
 }
 
-function submitQuery(q) {
+function submitQuery(q, fromPhoto = false) {
   q = q.trim();
   if (!q) return;
-  history.pushState(null, "", `/?${new URLSearchParams({ q })}`);
+  history.pushState(null, "", `/?${new URLSearchParams(fromPhoto ? { q, from: "photo" } : { q })}`);
   fromUrl();
 }
 
@@ -380,6 +380,7 @@ async function fromUrl() {
   }
   showHome(false);
   qInput.value = q;
+  document.getElementById("photo-note").hidden = new URLSearchParams(location.search).get("from") !== "photo";
   // 검색 결과·답변은 서버가 잠시 보관해 두므로 돌아왔을 때 다시 찾거나 만들지 않고 바로 온다
   await Promise.all([runSearch(q), runAnswer(q)]);
   loadHistory();
@@ -392,6 +393,7 @@ window.addEventListener("popstate", fromUrl);
 initHeader().then((me) => {
   answerEnabled = Boolean(me.answer_model);
   setupVoice(Boolean(me.voice));
+  setupPhoto(Boolean(me.photo));
   document.getElementById("doc-count").textContent = `문서 ${me.documents.toLocaleString("ko-KR")}건`;
   document.getElementById("facts").textContent =
     `색인된 자료 ${me.documents.toLocaleString("ko-KR")}건${me.pack_title ? ` · ${me.pack_title}` : ""}`;
@@ -525,5 +527,98 @@ function setupVoice(enabled) {
     btn.hidden = !ok;
     btn.parentElement.classList.toggle("has-mic", Boolean(ok)); // 입력 글이 마이크 밑으로 들어가지 않게
     if (ok) btn.addEventListener("click", () => startVoice(btn, input));
+  }
+}
+
+// ───────── 사진으로 검색 (D-44) ─────────
+// 사진 → 이 PC의 AI가 검색어 한 줄로(사진은 외부로 안 나가고 저장하지 않음) → 그 검색어로 바로 검색.
+// 📷 단추(휴대폰은 카메라), 검색칸에 붙여 넣기(Ctrl+V), 끌어다 놓기.
+const PHOTO_EDGE = 1600; // 보내기 전에 긴 변을 이만큼으로 줄임 (서버도 같은 크기로 줄인다)
+
+async function shrinkPhoto(file) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const s = Math.min(1, PHOTO_EDGE / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * s);
+    c.height = Math.round(bmp.height * s);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+    return blob || file;
+  } catch (_) {
+    return file; // 못 줄이면 원본 그대로 (서버가 줄인다)
+  }
+}
+
+let photoBusy = false;
+
+async function photoSearch(file, btn, input) {
+  if (!file || !(file.type || "").startsWith("image/") || photoBusy) return;
+  photoBusy = true;
+  btn.classList.add("busy");
+  input.value = "";
+  input.placeholder = "사진을 읽는 중… (10초 안팎)";
+  try {
+    const body = await shrinkPhoto(file);
+    const res = await fetch("/api/photo-query", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": body.type || "image/jpeg", "X-Satsat": "1" },
+      body,
+    });
+    if (res.status === 401) {
+      location.href = "/login";
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "사진을 읽지 못했습니다");
+    input.placeholder = "무엇을 찾을까요?";
+    input.value = data.query;
+    submitQuery(data.query, true);
+  } catch (e) {
+    input.placeholder = e.message;
+  } finally {
+    photoBusy = false;
+    btn.classList.remove("busy");
+  }
+}
+
+function imageFrom(list) {
+  for (const f of list || []) if ((f.type || "").startsWith("image/")) return f;
+  return null;
+}
+
+function setupPhoto(enabled) {
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.accept = "image/*";
+  let target = null;
+  picker.addEventListener("change", () => {
+    const f = picker.files && picker.files[0];
+    picker.value = "";
+    if (f && target) photoSearch(f, target[0], target[1]);
+  });
+  for (const [f, input] of [[form, qInput], [landingForm, q0]]) {
+    const btn = f.querySelector(".cam");
+    if (!btn) continue;
+    btn.hidden = !enabled;
+    const field = btn.parentElement;
+    field.classList.toggle("has-cam", enabled);
+    if (!enabled) continue;
+    btn.addEventListener("click", () => { target = [btn, input]; picker.click(); });
+    input.addEventListener("paste", (ev) => {
+      const img = imageFrom(ev.clipboardData && ev.clipboardData.files);
+      if (img) { ev.preventDefault(); photoSearch(img, btn, input); }
+    });
+    field.addEventListener("dragover", (ev) => {
+      if (ev.dataTransfer && [...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); field.classList.add("drop"); }
+    });
+    field.addEventListener("dragleave", () => field.classList.remove("drop"));
+    field.addEventListener("drop", (ev) => {
+      field.classList.remove("drop");
+      const img = imageFrom(ev.dataTransfer && ev.dataTransfer.files);
+      if (img) { ev.preventDefault(); photoSearch(img, btn, input); }
+    });
   }
 }

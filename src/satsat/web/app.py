@@ -47,6 +47,7 @@ from satsat.extract.ocrjob import ensure_schema as ocr_schema
 from satsat.extract.ocrjob import low_agreement_pages, ocr_summary, page_ocr_info
 from satsat.index.neardup import list_splits, load_groups, rebuild_groups, split_out, unsplit
 from satsat.models.base import ChatModel, ModelError
+from satsat.search.photo import PhotoError, normalize_photo, photo_query
 from satsat.search.provider import LocalSearchProvider, SearchRequest
 from satsat.security import auth
 from satsat.security.watermark import stamp
@@ -76,8 +77,9 @@ PAGE_STRIP = 4  # 원본 화면 쪽 띠: 앞뒤로 이만큼
 MATCH_LINES = 3  # 원본 화면 "검색어와 맞는 부분" 줄 수
 MATCH_LINE_CHARS = 300
 HIT_PAGES_MAX = 20  # 원본 화면 "이 문서에서 검색에 걸린 다른 쪽" 최대 개수
-RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20, "voice": 30}
+RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20, "voice": 30, "photo": 20}
 MAX_AUDIO_BYTES = 2_000_000  # 마이크 녹음 한 번 (압축된 30초 남짓이면 수백 KB)
+MAX_PHOTO_BYTES = 15_000_000  # 사진 한 장 (화면이 줄여 보내지만, 못 줄이면 휴대폰 원본 그대로)
 ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
 LOW_RELEVANCE = 0.05  # 재정렬 점수가 이보다 낮은 결과는 화면에서 접는다 (bge 기준, D-35)
 # 같은 사용자·같은 질문은 이 시간 안에 다시 찾거나 만들지 않는다 (원본 보고 돌아올 때)
@@ -96,6 +98,7 @@ class AppContext:
     provider: LocalSearchProvider
     chat: ChatModel | None = None  # 답변 모델 (None이면 답변 끔)
     answer_prompt: str = ""  # 도메인 팩 prompts/answer.md
+    photo_prompt: str = ""  # 도메인 팩 prompts/photo.md (사진 → 검색어 분야 안내)
     examples: tuple[str, ...] = ()  # 도메인 팩 예시 질문 (첫 화면)
     stt: Any = None  # 음성 인식 (None이면 마이크 버튼 없음, D-39)
     pack_title: str = ""
@@ -314,6 +317,7 @@ def create_app(ctx: AppContext) -> FastAPI:
             "pack_title": ctx.pack_title,
             "examples": list(ctx.examples),
             "voice": ctx.stt is not None,
+            "photo": ctx.chat is not None and not ctx.chat.is_external,
         }
 
     @app.get("/api/history")
@@ -439,6 +443,39 @@ def create_app(ctx: AppContext) -> FastAPI:
             with ctx.lock:
                 _cache_put(ctx.answer_cache, key, payload)
         return payload
+
+    @app.post("/api/photo-query")
+    async def api_photo_query(request: Request) -> dict:
+        """사진으로 검색 (D-44): 사진 → 로컬 AI가 만든 검색어.
+
+        사진은 메모리에서만 다루고 저장·로그에 남기지 않는다(감사 로그엔 '사진 질의' 사실만).
+        검색은 이 검색어로 따로 한다(그때 감사 로그)."""
+        s = session_of(request)
+        limit(request, "photo")
+        if ctx.chat is None or ctx.chat.is_external:
+            raise HTTPException(503, "사진 검색에 쓸 AI 모델이 꺼져 있습니다.")
+        size = int(request.headers.get("content-length") or 0)
+        if size > MAX_PHOTO_BYTES:
+            raise HTTPException(413, "사진이 너무 큽니다.")
+        data = await request.body()
+        if not data or len(data) > MAX_PHOTO_BYTES:
+            raise HTTPException(413 if data else 400, "사진이 비었거나 너무 큽니다.")
+        chat = ctx.chat
+
+        def run() -> Any:
+            image = normalize_photo(data)
+            with ctx.gpu_lock:  # 답변 생성과 같은 모델 — 한 번에 하나
+                return photo_query(chat, image, pack_hint=ctx.photo_prompt)
+
+        try:
+            res = await run_in_threadpool(run)
+        except PhotoError as e:
+            raise HTTPException(400, str(e)) from None
+        except ModelError:
+            raise HTTPException(503, "사진을 읽지 못했습니다. 잠시 뒤 다시 시도하세요.") from None
+        with ctx.lock:
+            auth.audit(ctx.conn, s.username, "photo", None, _ip(request))
+        return {"query": res.query, "kind": res.kind, "seconds": round(res.seconds, 1)}
 
     @app.post("/api/transcribe")
     async def api_transcribe(request: Request) -> dict:
@@ -965,6 +1002,7 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         provider,
         chat=chat,
         answer_prompt=pack.prompts.get("answer", ""),
+        photo_prompt=pack.prompts.get("photo", ""),
         examples=pack.examples,
         stt=stt,
         pack_title=pack.title,

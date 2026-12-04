@@ -14,6 +14,7 @@
     <span class="field">
       <input id="q" type="search" placeholder="무엇을 찾을까요?" maxlength="300" required aria-label="검색어">
       <button type="button" class="mic" hidden aria-label="말로 검색" title="말로 검색 — 말이 끝나면 자동으로 찾아요"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
+      <button type="button" class="cam" hidden aria-label="사진으로 검색" title="사진으로 검색 — 사진을 고르거나, 검색칸에 붙여 넣거나 끌어다 놓으세요"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.6"/></svg></button>
     </span>
     <button type="submit">검색</button>
   </form>
@@ -33,6 +34,7 @@
       <span class="field">
         <input id="q0" type="search" placeholder="무엇을 찾을까요?" maxlength="300" required aria-label="검색어" autofocus>
         <button type="button" class="mic" hidden aria-label="말로 검색" title="말로 검색 — 말이 끝나면 자동으로 찾아요"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button>
+      <button type="button" class="cam" hidden aria-label="사진으로 검색" title="사진으로 검색 — 사진을 고르거나, 검색칸에 붙여 넣거나 끌어다 놓으세요"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.6"/></svg></button>
       </span>
       <button type="submit">검색</button>
     </form>
@@ -43,6 +45,7 @@
 
 <div id="results-page" class="rp" hidden>
   <div class="rp-main">
+    <p id="photo-note" class="photo-note" hidden>📷 사진에서 만든 검색어로 찾았어요. 검색칸에서 고쳐 다시 찾을 수 있어요.</p>
     <section id="answer" class="answer" hidden aria-label="답변">
       <div class="answer-head">
         <h2>답변</h2>
