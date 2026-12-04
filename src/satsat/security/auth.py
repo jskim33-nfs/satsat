@@ -4,6 +4,8 @@
 - 세션: 무작위 토큰(쿠키) — DB에는 토큰의 SHA-256만 저장. 유휴 30분·최대 8시간.
 - 로그인 실패: 계정·IP별로 15분 안에 5회 실패하면 15분 잠금.
 - 감사 로그는 암호화 DB에 남긴다 (질의어 포함). 애플리케이션 로그에는 남기지 않는다.
+- 서비스 토큰(D-45): 다른 프로그램(PREP 등)이 API를 부를 때. 무작위 토큰, DB에는 SHA-256만.
+  요청한 실제 사용자를 함께 받아 감사 로그에 'svc:<서비스>/<사용자>'로 남긴다. 관리 기능은 못 쓴다.
 """
 
 from __future__ import annotations
@@ -47,6 +49,13 @@ CREATE TABLE IF NOT EXISTS login_failures (
     first_at     REAL NOT NULL,
     locked_until REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS service_tokens (
+    name       TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL,
+    revoked    INTEGER NOT NULL DEFAULT 0,
+    last_used  REAL
+);
 CREATE TABLE IF NOT EXISTS audit_log (
     id       INTEGER PRIMARY KEY,
     ts       REAL NOT NULL,
@@ -74,6 +83,7 @@ class Session:
     username: str
     is_admin: bool
     token_hash: str
+    is_service: bool = False  # 서비스 토큰으로 들어온 요청 (쿠키 아님)
 
 
 def ensure_schema(conn: sqlcipher3.Connection) -> None:
@@ -227,6 +237,72 @@ def get_session(
 def logout(conn: sqlcipher3.Connection, session: Session) -> None:
     with conn:
         conn.execute("DELETE FROM sessions WHERE token_hash=?", (session.token_hash,))
+
+
+# ───────── 서비스 토큰 (D-45) ─────────
+
+SERVICE_TOKEN_PREFIX = "sst_"
+SERVICE_PREFIX = "svc:"
+LAST_USED_EVERY = 60  # 마지막 사용 시각은 이 간격으로만 기록 (요청마다 쓰지 않게)
+
+
+def issue_service_token(conn: sqlcipher3.Connection, name: str) -> str:
+    """서비스 토큰 발급(있으면 새로 바꿔 예전 것은 무효). 토큰 원문은 이때 한 번만 돌려준다."""
+    if not _USERNAME_RE.match(name):
+        raise ValueError("서비스 이름은 영문 소문자로 시작하는 3~32자(소문자·숫자·_.-)입니다.")
+    token = SERVICE_TOKEN_PREFIX + secrets.token_urlsafe(32)
+    with conn:
+        conn.execute(
+            "INSERT INTO service_tokens(name, token_hash, created_at, revoked) VALUES (?,?,?,0) "
+            "ON CONFLICT(name) DO UPDATE SET token_hash=excluded.token_hash, "
+            "created_at=excluded.created_at, revoked=0, last_used=NULL",
+            (name, _token_hash(token), time.time()),
+        )
+    return token
+
+
+def revoke_service_token(conn: sqlcipher3.Connection, name: str) -> None:
+    with conn:
+        cur = conn.execute("UPDATE service_tokens SET revoked=1 WHERE name=?", (name,))
+    if cur.rowcount == 0:
+        raise ValueError("그런 서비스 토큰이 없습니다.")
+
+
+def list_service_tokens(conn: sqlcipher3.Connection) -> list[tuple[str, float, bool, float | None]]:
+    """(이름, 발급 시각, 폐기 여부, 마지막 사용 시각)."""
+    return [
+        (n, c, bool(r), u)
+        for n, c, r, u in conn.execute(
+            "SELECT name, created_at, revoked, last_used FROM service_tokens ORDER BY name"
+        )
+    ]
+
+
+def get_service_session(
+    conn: sqlcipher3.Connection,
+    token: str | None,
+    on_behalf: str | None,
+    *,
+    now: float | None = None,
+) -> Session | None:
+    """유효한 서비스 토큰이면 서비스 세션. 요청자(on_behalf)는 계정 이름 규칙을 따라야 한다."""
+    if not token or len(token) > 100 or not token.startswith(SERVICE_TOKEN_PREFIX):
+        return None
+    if on_behalf is not None and not _USERNAME_RE.match(on_behalf):
+        return None
+    now = time.time() if now is None else now
+    th = _token_hash(token)
+    row = conn.execute(
+        "SELECT name, last_used FROM service_tokens WHERE token_hash=? AND revoked=0", (th,)
+    ).fetchone()
+    if row is None:
+        return None
+    name, last_used = row
+    if last_used is None or now - last_used > LAST_USED_EVERY:
+        with conn:
+            conn.execute("UPDATE service_tokens SET last_used=? WHERE name=?", (now, name))
+    who = f"{SERVICE_PREFIX}{name}" + (f"/{on_behalf}" if on_behalf else "")
+    return Session(who, False, th, is_service=True)
 
 
 # ───────── 감사 로그 ─────────

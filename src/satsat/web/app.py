@@ -78,6 +78,8 @@ MATCH_LINES = 3  # 원본 화면 "검색어와 맞는 부분" 줄 수
 MATCH_LINE_CHARS = 300
 HIT_PAGES_MAX = 20  # 원본 화면 "이 문서에서 검색에 걸린 다른 쪽" 최대 개수
 RATE_LIMITS = {"search": 60, "image": 300, "page": 120, "answer": 20, "voice": 30, "photo": 20}
+# 서비스 토큰(D-45, PREP 등): 회의 자료 하나에 여러 번 묻는다 → 사람보다 넉넉히, 토큰마다 따로 셈
+RATE_LIMITS |= {f"svc_{k}": v * 5 for k, v in RATE_LIMITS.items()}
 MAX_AUDIO_BYTES = 2_000_000  # 마이크 녹음 한 번 (압축된 30초 남짓이면 수백 KB)
 MAX_PHOTO_BYTES = 15_000_000  # 사진 한 장 (화면이 줄여 보내지만, 못 줄이면 휴대폰 원본 그대로)
 ANSWER_EVIDENCE_HITS = 20  # 답변 근거를 고를 검색 결과 쪽 수
@@ -230,8 +232,20 @@ def create_app(ctx: AppContext) -> FastAPI:
     @app.middleware("http")
     async def guard(request: Request, call_next: Any) -> Response:
         path = request.url.path
-        if request.method not in ("GET", "HEAD") and request.headers.get(CSRF_HEADER) != "1":
-            resp: Response = JSONResponse({"detail": "잘못된 요청입니다."}, status_code=403)
+        authz = request.headers.get("authorization", "")
+        if authz[:7].lower() == "bearer ":
+            # 서비스 토큰(D-45): 쿠키가 아니므로 CSRF 머리글 불필요. 틀리면 쿠키로 넘어가지 않음
+            with ctx.lock:
+                svc = auth.get_service_session(
+                    ctx.conn, authz[7:].strip(), request.headers.get("x-on-behalf-of")
+                )
+            if svc is None:
+                resp: Response = JSONResponse({"detail": "인증이 필요합니다."}, status_code=401)
+            else:
+                request.state.session = svc
+                resp = await call_next(request)
+        elif request.method not in ("GET", "HEAD") and request.headers.get(CSRF_HEADER) != "1":
+            resp = JSONResponse({"detail": "잘못된 요청입니다."}, status_code=403)
         elif _is_public(path):
             resp = await call_next(request)
         else:
@@ -253,7 +267,10 @@ def create_app(ctx: AppContext) -> FastAPI:
         return request.state.session
 
     def limit(request: Request, kind: str) -> None:
-        if not ctx.limiter.allow(session_of(request).username, kind):
+        s = session_of(request)
+        if s.is_service:
+            kind = f"svc_{kind}"
+        if not ctx.limiter.allow(s.username, kind):
             raise HTTPException(429, "요청이 너무 많습니다. 잠시 뒤에 다시 시도하세요.")
 
     # ───────── 화면 ─────────

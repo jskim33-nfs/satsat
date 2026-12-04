@@ -436,6 +436,30 @@ def cmd_user(st: Storage, args: argparse.Namespace) -> None:
         conn.close()
 
 
+def cmd_token(st: Storage, args: argparse.Namespace) -> None:
+    """서비스 토큰 (D-45): 다른 프로그램(PREP 등)이 API를 부를 때. 원문은 발급 때 한 번만 보인다."""
+    from satsat.security import auth
+
+    conn = st.connect()
+    auth.ensure_schema(conn)
+    try:
+        if args.token_cmd == "issue":
+            token = auth.issue_service_token(conn, args.name)
+            print("서비스 토큰 (다시 볼 수 없습니다. 그 프로그램의 .env에만 넣으세요):")
+            print(token)
+        elif args.token_cmd == "revoke":
+            auth.revoke_service_token(conn, args.name)
+            print("폐기했습니다.")
+        else:
+            for name, _created, revoked, used in auth.list_service_tokens(conn):
+                when = time.strftime("%Y-%m-%d %H:%M", time.localtime(used)) if used else "없음"
+                print(f"{name}{' (폐기됨)' if revoked else ''} · 마지막 사용 {when}")
+    except ValueError as e:
+        sys.exit(str(e))
+    finally:
+        conn.close()
+
+
 def cmd_update(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
     """자료 갱신 한 번 (D-29): 변환·추출 → OCR → 그림 설명 → 임베딩. 바뀐 것만 처리한다.
 
@@ -597,6 +621,11 @@ def main(argv: list[str] | None = None) -> None:
     for name in ("passwd", "disable", "enable"):
         usub.add_parser(name).add_argument("name")
     usub.add_parser("list")
+    tk = sub.add_parser("token", help="서비스 토큰 (다른 프로그램의 API 호출용)")
+    tsub = tk.add_subparsers(dest="token_cmd", required=True)
+    for name in ("issue", "revoke"):
+        tsub.add_parser(name).add_argument("name")
+    tsub.add_parser("list")
     fg = sub.add_parser("figures", help="그림·도표 설명 (재실행하면 이어서)")
     fg.add_argument("--model", default="gemma4:31b", help="Ollama 비전 모델")
     fg.add_argument("--limit", type=int, help="이번에 처리할 최대 쪽 수")
@@ -637,6 +666,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_ocr(st, settings, args)
     elif args.cmd == "user":
         cmd_user(st, args)
+    elif args.cmd == "token":
+        cmd_token(st, args)
     elif args.cmd == "figures":
         cmd_figures(st, settings, args)
     elif args.cmd == "dups":
