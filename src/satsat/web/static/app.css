@@ -135,7 +135,7 @@ body.home .top .brand, body.home .top .search { visibility: hidden; }
 .search .field.drop { outline: 2px dashed var(--action); outline-offset: 2px; border-radius: 8px; }
 .landing .search .field.has-cam input { padding-right: 52px; }
 .landing .search .field.has-mic.has-cam input { padding-right: 96px; }
-.landing .search .cam { width: 40px; height: 40px; right: 7px; }
+.landing .search .cam { width: 40px; height: 40px; right: 7px; padding: 0; border-radius: 50%; }
 .landing .search .field.has-mic .cam { right: 49px; }
 .landing .search .cam svg { width: 23px; height: 23px; }
 .photo-note { margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--mark); background: var(--mark-soft); font-size: 13px; }
