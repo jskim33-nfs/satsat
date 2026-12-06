@@ -148,3 +148,11 @@ terms:
     category: 전기
     note: 단락흔 단면을 연마·에칭해 1차/2차 단락흔, 외열 용융흔을 구분하는 분석
     related: [단락흔, 주사전자현미경]
+
+  - canonical: 시즈히터
+    synonyms: [시즈 히터, 쉬즈히터, 돼지꼬리 히터, 돼지꼬리, 투입식 히터, 투입식 전열기, 투입식 코일 히터, 관형 히터]
+    en: [sheath heater, sheathed heater, tubular heater, immersion heater]
+    abbr: []
+    category: 전기
+    note: 금속 관 안에 열선과 산화마그네슘 절연재를 넣은 발열체. 물에 넣어 쓰는 코일 모양(돼지꼬리)도 이 종류
+    related: [전열기구, 열선]
