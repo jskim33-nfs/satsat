@@ -52,3 +52,22 @@ terms:
     en: [adapter, adaptor, AC adapter]
     abbr: []
     category: 제품
+
+  - canonical: 전기밥솥
+    synonyms: [전기 밥솥, 전기압력밥솥, 압력밥솥, 밥솥, IH 밥솥]
+    en: [rice cooker]
+    abbr: []
+    category: 제품
+
+  - canonical: 전자레인지
+    synonyms: [전자렌지, 전자 레인지]
+    en: [microwave oven, microwave]
+    abbr: []
+    category: 제품
+
+  - canonical: 에어컨 실외기
+    synonyms: [실외기, 실외 유닛, 에어컨 실외 유닛]
+    en: [outdoor unit, air conditioner outdoor unit]
+    abbr: []
+    category: 제품
+    related: [압축기]

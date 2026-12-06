@@ -156,3 +156,18 @@ terms:
     category: 전기
     note: 금속 관 안에 열선과 산화마그네슘 절연재를 넣은 발열체. 물에 넣어 쓰는 코일 모양(돼지꼬리)도 이 종류
     related: [전열기구, 열선]
+
+  - canonical: 기동릴레이
+    synonyms: [기동 릴레이, 스타팅 릴레이, PTC 릴레이, PTC 소자, PTC 서미스터]
+    en: [starting relay, PTC starter]
+    abbr: []
+    category: 전기
+    note: 냉장고·김치냉장고 압축기를 기동시키는 부품. 맨 'PTC'는 PTC 히터와 겹쳐 넣지 않음
+    related: [압축기, 릴레이]
+
+  - canonical: 안정기
+    synonyms: [형광등 안정기, 전자식 안정기, 자기식 안정기, 발라스트]
+    en: [ballast]
+    abbr: []
+    category: 전기
+    related: [콘덴서]

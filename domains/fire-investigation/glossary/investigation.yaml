@@ -139,3 +139,18 @@ terms:
     en: [explosion-proof, explosion protection]
     abbr: [Ex]
     category: 위험물
+
+  - canonical: 담뱃불
+    synonyms: [담배불, 담배꽁초, 꽁초, 담배 불씨]
+    en: [cigarette, cigarette butt]
+    abbr: []
+    category: 화재조사
+    related: [훈소, 발화원]
+
+  - canonical: 용접 불티
+    synonyms: [용접 불꽃, 용접불똥, 불똥, 불티, 그라인더 불티, 절단 불티]
+    en: [welding spark, welding spatter]
+    abbr: []
+    category: 화재조사
+    note: 용단은 전기에서 '녹아 끊어짐' 뜻이 많아 넣지 않음
+    related: [발화원]

@@ -111,3 +111,10 @@ terms:
     category: 배터리
     note: 법적으로 정확한 상위 분류. 현장에선 "전동킥보드"처럼 품목명으로 주로 부르므로 품목명을 synonyms에 유지
     reviewed: true
+
+  - canonical: 보조배터리
+    synonyms: [보조 배터리, 휴대용 배터리, 휴대용 충전기, 파워뱅크]
+    en: [power bank, portable charger]
+    abbr: []
+    category: 배터리
+    related: [리튬이온배터리]

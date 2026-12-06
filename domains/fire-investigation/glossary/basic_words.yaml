@@ -484,3 +484,31 @@ terms:
   - canonical: 싼타페
     synonyms: [산타페]
     category: 차량 모델
+  # 차량 부품 (자료마다 부르는 이름이 다름)
+  - canonical: 알터네이터
+    synonyms: [올터네이터, 차량 발전기, 자동차 발전기]
+    en: [alternator]
+    abbr: []
+    category: 기본 낱말
+    note: 맨 '발전기'는 비상발전기·태양광 등과 겹쳐 넣지 않음
+
+  - canonical: 시동모터
+    synonyms: [시동 모터, 스타터 모터, 스타트 모터, 기동전동기]
+    en: [starter motor]
+    abbr: []
+    category: 기본 낱말
+    note: 맨 '스타터'는 형광등 글로우 스타터와 겹쳐 넣지 않음
+
+  - canonical: 배기매니폴드
+    synonyms: [배기 매니폴드, 배기다기관, 배기 다기관, 익조스트 매니폴드]
+    en: [exhaust manifold]
+    abbr: []
+    category: 기본 낱말
+
+  - canonical: ABS 모듈
+    synonyms: [ABS 유닛, ABS 장치, 잠김방지 브레이크, 잠김방지 제동장치, 브레이크 유압 모듈, 유압 제어 유닛]
+    en: [anti-lock braking system module, ABS module]
+    abbr: [HECU]
+    category: 기본 낱말
+    note: 맨 'ABS'는 ABS 수지(가전 외장재)와 겹쳐 넣지 않음
+    related: [자동차]
