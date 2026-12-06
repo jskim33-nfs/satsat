@@ -24,7 +24,7 @@ from satsat.domain.models import Glossary
 from satsat.index.lexical import ChunkHit, LexicalIndex, document_titles
 from satsat.index.vectors import VectorIndex
 from satsat.models.base import Embedder, Reranker
-from satsat.search.dates import Period, doc_period, match_level, query_period
+from satsat.search.dates import DocDate, Period, doc_date, match_level, query_period
 from satsat.search.expand import QUERY_WEIGHT, VARIANT_WEIGHT, ExpandedQuery, QueryExpander
 from satsat.search.rrf import rrf
 from satsat.search.variants import corpus_words, query_variants
@@ -165,6 +165,7 @@ class LocalSearchProvider:
         self.expander = QueryExpander(glossary, lexical.tokenizer)
         self.titles = document_titles(conn)
         self._vocab: Counter[str] | None = None  # 표기 변형 확인용 자료 낱말 (처음 쓸 때 만듦)
+        self._dates: dict[str, DocDate | None] | None = None
         self._periods: dict[str, Period | None] | None = None
         self.today = date.today()
         marks = ",".join("?" * len(IMAGE_FORMATS))
@@ -177,14 +178,26 @@ class LocalSearchProvider:
         }
 
     @property
-    def doc_periods(self) -> dict[str, Period | None]:
-        """문서별 날짜(연·월) — 처음 쓸 때 파일 이름과 첫 쪽 앞부분에서 계산."""
-        if self._periods is None:
+    def doc_dates(self) -> dict[str, DocDate | None]:
+        """문서별 날짜(D-46) — 처음 쓸 때 파일 이름·첫 쪽 앞부분에서 계산(색인 다시 올리면 새로)."""
+        if self._dates is None:
             heads = dict(self.conn.execute("SELECT sha256, text FROM page_texts WHERE page_no=1"))
-            self._periods = {
-                sha: doc_period(title, heads.get(sha) or "") for sha, title in self.titles.items()
+            self._dates = {
+                sha: doc_date(title, heads.get(sha) or "") for sha, title in self.titles.items()
             }
+        return self._dates
+
+    @property
+    def doc_periods(self) -> dict[str, Period | None]:
+        """문서별 날짜(연·월) — 검색에서 질의 날짜와 맞출 때."""
+        if self._periods is None:
+            self._periods = {sha: d.period if d else None for sha, d in self.doc_dates.items()}
         return self._periods
+
+    def date_fields(self, doc_id: str) -> dict[str, str | None]:
+        """API에 싣는 문서 날짜: {'doc_date': '2025-11-05'|'2025-11'|'2025'|None, 'date_source'}."""
+        d = self.doc_dates.get(doc_id)
+        return {"doc_date": d.iso if d else None, "date_source": d.source if d else None}
 
     @property
     def vocab(self) -> Counter[str]:

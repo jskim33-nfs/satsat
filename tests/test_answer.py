@@ -248,6 +248,7 @@ def test_answer_api(ctx) -> None:
     assert [e["n"] for e in data["evidence"]] == [1]  # 인용한 근거만
     assert data["evidence"][0]["thumb"].startswith("/img/")
     assert len(data["evidence"][0]["doc_id"]) == 64
+    assert "doc_date" in data["evidence"][0] and "date_source" in data["evidence"][0]  # D-46
     actions = [r[0] for r in ctx.conn.execute("SELECT action FROM audit_log")]
     assert "answer" in actions and data["cached"] is False
 

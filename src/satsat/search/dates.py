@@ -2,6 +2,7 @@
 
 - 문서 날짜: 파일 이름(240715_…, 2024년 …, 2024-03-…) → 없으면 첫 쪽 앞부분의 첫 날짜.
   보고서·보도자료·집계표는 머리에 작성일·기준일이 오므로 첫 날짜가 문서 날짜에 가깝다.
+  검색 순위엔 연·월만(doc_period), API엔 일까지·출처와 함께(doc_date, D-46 — PREP이 시점 판단에).
 - 질의 날짜: 'YYYY년', 'YYYY.M.', 'YYYY-MM', '작년·지난해·올해·금년·재작년' (+ 'M월').
 분야 무관 (PRD-8). 상대 표현은 오늘 날짜 기준.
 """
@@ -33,20 +34,69 @@ def _valid(y: int, m: int | None) -> Period | None:
     return Period(y, m if m and 1 <= m <= 12 else None)
 
 
-def doc_period(title: str, head_text: str) -> Period | None:
-    """문서 날짜(연·월): 파일 이름 먼저, 없으면 본문 앞부분의 첫 날짜."""
+@dataclass(frozen=True)
+class DocDate:
+    """문서 날짜(D-46). 일·월이 없으면 None — 아는 만큼만. source = 어디서 알았나(title | body)."""
+
+    year: int
+    month: int | None = None
+    day: int | None = None
+    source: str = "body"
+
+    @property
+    def iso(self) -> str:
+        """'2025-11-05' · '2025-11' · '2025' (아는 만큼)."""
+        out = f"{self.year:04d}"
+        if self.month:
+            out += f"-{self.month:02d}"
+            if self.day:
+                out += f"-{self.day:02d}"
+        return out
+
+    @property
+    def period(self) -> Period:
+        return Period(self.year, self.month)
+
+
+# 월 뒤의 일: '3. 14.' · '07-19' · '3월 12일'. '3월 5개 시군'의 5는 일이 아님
+_DAY = re.compile(r"\s*(\d{1,2})(?:\s*일|(?=[.\s)\],·~:]|$))")
+
+
+def _doc_date(y: int, m: int | None, d: int | None, source: str) -> DocDate | None:
+    p = _valid(y, m)
+    if p is None:
+        return None
+    if p.month is None or d is None:
+        return DocDate(p.year, p.month, None, source)
+    try:
+        date(p.year, p.month, d)
+    except ValueError:
+        d = None
+    return DocDate(p.year, p.month, d, source)
+
+
+def doc_date(title: str, head_text: str) -> DocDate | None:
+    """문서 날짜: 파일 이름 먼저, 없으면 본문 앞부분의 첫 날짜."""
     for m in (_YYMMDD.match(title), _ISO.search(title)):
         if m:
             y = int(m.group(1))
-            return _valid(y + 2000 if y < 100 else y, int(m.group(2)))
-    for text in (title, head_text[:HEAD_CHARS]):
+            return _doc_date(y + 2000 if y < 100 else y, int(m.group(2)), int(m.group(3)), "title")
+    for text, source in ((title, "title"), (head_text[:HEAD_CHARS], "body")):
         full = _FULL.search(text)
         year = _YEAR.search(text)
         if full and (not year or full.start() <= year.start()):
-            return _valid(int(full.group(1)), int(full.group(2)))
+            day = _DAY.match(text, full.end())
+            return _doc_date(int(full.group(1)), int(full.group(2)),
+                             int(day.group(1)) if day else None, source)  # fmt: skip
         if year:
-            return _valid(int(year.group(1)), None)
+            return _doc_date(int(year.group(1)), None, None, source)
     return None
+
+
+def doc_period(title: str, head_text: str) -> Period | None:
+    """문서 날짜(연·월) — 검색에서 질의 날짜와 맞출 때. doc_date에서 일만 뺀 것."""
+    d = doc_date(title, head_text)
+    return d.period if d else None
 
 
 def query_period(query: str, today: date) -> Period | None:

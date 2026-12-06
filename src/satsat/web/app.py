@@ -371,6 +371,7 @@ def create_app(ctx: AppContext) -> FastAPI:
         with ctx.lock:
             expanded = ctx.provider.expand(q)
             hits = ctx.provider.search(req)
+            dates = {h.doc_id: ctx.provider.date_fields(h.doc_id) for h in hits}
             auth.audit(ctx.conn, s.username, "search", q, _ip(request))
         reranked = any(h.rerank_score is not None for h in hits)
         payload = {
@@ -392,6 +393,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                     "thumb": f"/img/{h.image_ids[1]}" if len(h.image_ids) > 1 else None,
                     "group": ctx.group_of.get(h.doc_id, h.doc_id),
                 }
+                | dates[h.doc_id]  # 문서 날짜·출처 (D-46)
                 for h in hits
             ],
             "groups": _group_members(ctx, {h.doc_id for h in hits}),
@@ -425,6 +427,7 @@ def create_app(ctx: AppContext) -> FastAPI:
     def _answer_payload(key: tuple, q: str, res: Any) -> dict:
         thumbs: dict[tuple[str, int], str] = {}
         with ctx.lock:
+            dates = {e.doc_id: ctx.provider.date_fields(e.doc_id) for e in res.cited}
             for e in res.cited:
                 row = ctx.conn.execute(
                     "SELECT thumb_id FROM pages WHERE sha256=? AND page_no=?", (e.doc_id, e.page_no)
@@ -450,6 +453,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                     "title": e.title,
                     "thumb": thumbs.get((e.doc_id, e.page_no)),
                 }
+                | dates[e.doc_id]  # 문서 날짜·출처 (D-46)
                 for e in res.cited
             ],  # fmt: skip
             # 답변과 함께 크게 보여 줄 근거: 가장 많은 문장이 인용한 쪽 (같으면 앞 번호)
@@ -601,6 +605,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                 (doc_id, page_no),
             ).fetchone()
             ocr = page_ocr_info(ctx.conn, doc_id, page_no)
+            doc_dates = ctx.provider.date_fields(doc_id)
             lo = max(1, page_no - PAGE_STRIP)
             strip = ctx.conn.execute(
                 "SELECT page_no, thumb_id FROM pages WHERE sha256=? AND page_no BETWEEN ? AND ? "
@@ -670,6 +675,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                 "fmt": Path(name or "").suffix.lstrip(".").upper(),
                 "variants": [v for v in variants if v["doc_id"] != doc_id],
             },
+            **doc_dates,  # 문서 날짜·출처 (D-46)
             "strip": [{"page_no": n, "thumb": f"/img/{t}"} for n, t in strip],
             "prev": page_no - 1 if page_no > 1 else None,
             "next": page_no + 1 if page_no < count else None,

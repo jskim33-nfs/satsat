@@ -15,7 +15,8 @@ from satsat.domain.models import Glossary, Term
 from satsat.index import KoreanTokenizer, load_lexical
 from satsat.ingest import process_pending, sync
 from satsat.pipeline import make_handler
-from satsat.search import LocalSearchProvider
+from satsat.search import LocalSearchProvider, SearchRequest
+from satsat.search.dates import DocDate
 from satsat.security import auth
 from satsat.security.keys import InMemoryKeyProvider
 from satsat.store.storage import Storage
@@ -218,11 +219,26 @@ def test_search_page_image_and_audit(client, ctx) -> None:
     assert client.get(page["image"]).status_code == 200
     assert client.get(f"/api/page/{top['doc_id']}/9").status_code == 404
     assert client.get("/api/page/zzzz/1").status_code == 404
+    # 문서 날짜(D-46): 이 문서엔 날짜가 없다 → 필드는 있고 값은 비움
+    assert top["doc_date"] is None and top["date_source"] is None
+    assert page["doc_date"] is None and page["date_source"] is None
 
     actions = [r[0] for r in ctx.conn.execute("SELECT action FROM audit_log ORDER BY id")]
     assert actions[:1] == ["login"] and "search" in actions and "view" in actions
     q = ctx.conn.execute("SELECT target FROM audit_log WHERE action='search'").fetchone()[0]
     assert q == "접근통제 정책"
+
+
+def test_doc_date_in_search_and_page(client, ctx) -> None:
+    """D-46: 검색 결과·쪽 API에 문서 날짜와 출처 (PREP이 '지금 사건 보고인가'를 가릴 때)."""
+    _login(client)
+    sha = ctx.provider.search(SearchRequest("접근 제어", k=1, vectors=False))[0].doc_id
+    ctx.provider._dates = {sha: DocDate(2025, 11, 5, "title")}
+    hit = client.get("/api/search", params={"q": "접근통제 정책", "mode": "keyword"}).json()
+    assert hit["hits"][0]["doc_date"] == "2025-11-05"
+    assert hit["hits"][0]["date_source"] == "title"
+    page = client.get(f"/api/page/{sha}/1").json()
+    assert page["doc_date"] == "2025-11-05" and page["date_source"] == "title"
 
 
 def test_history_is_per_user_and_page_strip(client, ctx) -> None:
