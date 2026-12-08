@@ -95,6 +95,27 @@ def test_match_short_or_partial_ascii_keys_ignored() -> None:
     assert m.match("KP-12005 포트")[1] == 0  # 더 긴 모델 번호의 조각은 아님
 
 
+def test_match_rest_of_query_found_in_fields_ranks_first() -> None:
+    def r(rid, reason, pub, keys=(("누리카", 2.0),)):
+        return ExternalRecord("demo", rid, "누리카", pub, (("사유", reason),), keys)
+
+    m = ExternalMatcher(
+        [
+            r("1", "안전띠 고정 불량", "2025-01-01"),
+            r("2", "배선 합선으로 화재 발생 가능", "2020-01-01"),
+            r("3", "배터리 과열로 화재 우려", "2019-01-01"),
+            r("4", "다른 차 배터리 화재", "2026-01-01", (("다른차", 2.0),)),
+            r("5", "브랜드 일치 리콜", "2018-01-01", (("누리카", 2.0), ("가온", 3.0))),
+        ]
+    )
+    items, total = m.match("누리카 배터리 화재가")
+    # 낱말 둘('배터리'·'화재가'→'화재')이 내용에 있는 3 > 하나만 있는 2 > 없는 것(최근 먼저)
+    assert [x.record_id for x in items] == ["3", "2", "1", "5"]
+    assert total == 4  # 표기가 안 맞은 4는 내용만으로 끌려오지 않음
+    # 내용 맞춤은 상한이 있어 더 구체적인 표기 맞춤(브랜드)을 뒤집지 않음
+    assert m.match("가온 누리카 배터리 화재")[0][0].record_id == "5"
+
+
 def test_match_short_mixed_ascii_model_whole_word_only() -> None:
     m = ExternalMatcher([rec("1", "승용차", [("Z7", 4.0)])])
     assert m.match("Z7 화재")[1] == 1  # 영문+숫자 2자는 씀

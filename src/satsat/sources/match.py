@@ -8,7 +8,10 @@
   섞이면 2자 이상, 예: 'K5')이고 앞뒤가 영문·숫자가 아니어야 한다(짧은 약어·모델 번호 조각
   오탐 방지). 한글 표기는 2자 이상이고, 2자 표기는 질의의 낱말 하나와 같아야 한다
   (조사만 붙은 것 포함) — 다른 낱말 속 두 글자 오탐 방지.
-점수는 맞은 표기 가중치의 최댓값(+사전 맞춤), 같은 점수는 최근 공표일 먼저.
+- 맞은 레코드 안에서는 질의의 나머지 낱말(표기에 쓰이지 않은 것, 예: 제품명 뒤의 '화재')이
+  레코드 내용(fields 값)에 있으면 조금 올린다 — 같은 제품의 여러 리콜 중 질의 상황에 맞는 것 먼저.
+  표기가 맞지 않은 레코드는 내용만으로는 맞지 않는다.
+점수는 맞은 표기 가중치의 최댓값(+사전 맞춤, +내용 맞춤), 같은 점수는 최근 공표일 먼저.
 """
 
 from __future__ import annotations
@@ -30,6 +33,8 @@ _PARTICLES |= {"으로", "에서"}
 SHORT = 2
 TERM_WEIGHT = 1.0  # 사전 표기가 레코드 표기와 같을 때 (더함)
 RELATED_WEIGHT = 0.6  # 사전 관련어가 레코드 표기와 같을 때 (더함)
+CONTEXT_WEIGHT = 0.5  # 나머지 낱말 하나가 내용에 있을 때 (더함)
+CONTEXT_MAX = 0.9  # 내용 맞춤 상한 — 표기 가중치 한 단계(1, 예: 브랜드 3·제품 2)보다 작게
 MAX_ITEMS = 5
 
 
@@ -70,12 +75,31 @@ def _short_hit(words: list[str], key: str) -> bool:
     return any(w.startswith(key) and w[len(key) :] in _PARTICLES for w in words)
 
 
+def _stem(word: str) -> str:
+    """낱말 끝 조사 하나를 뗀다 ('화재가' → '화재'). 남는 게 2자 미만이면 그대로."""
+    for p in sorted(_PARTICLES, key=len, reverse=True):
+        if p and word.endswith(p) and len(word) - len(p) >= 2:
+            return word[: -len(p)]
+    return word
+
+
+def _context_score(words: list[str], keys: list[tuple[str, float]], text: str) -> float:
+    hits = 0
+    for w in dict.fromkeys(words):
+        if len(w) < 2 or any(w in k or k in w for k, _ in keys):
+            continue  # 표기(제품명·브랜드 등)로 이미 쓴 낱말
+        if w in text or _stem(w) in text:
+            hits += 1
+    return min(CONTEXT_MAX, hits * CONTEXT_WEIGHT)
+
+
 class ExternalMatcher:
     def __init__(self, records: Iterable[ExternalRecord]) -> None:
-        self.entries: list[tuple[ExternalRecord, list[tuple[str, float]], frozenset[str]]] = []
+        self.entries: list[tuple[ExternalRecord, list[tuple[str, float]], frozenset[str], str]] = []
         for r in records:
             keys = [(k, w) for k, w in ((norm(s), w) for s, w in r.keys) if usable(k)]
-            self.entries.append((r, keys, frozenset(k for k, _ in keys)))
+            text = norm(" ".join(v for _, v in r.fields))
+            self.entries.append((r, keys, frozenset(k for k, _ in keys), text))
 
     def __len__(self) -> int:
         return len(self.entries)
@@ -94,7 +118,7 @@ class ExternalMatcher:
         term_keys = {k for k in (norm(t) for t in terms) if usable(k)}
         rel_keys = {k for k in (norm(t) for t in related) if usable(k)} - term_keys
         scored: list[tuple[float, int, ExternalRecord]] = []
-        for rec, keys, key_set in self.entries:
+        for rec, keys, key_set, text in self.entries:
             score = max(
                 (
                     w
@@ -108,6 +132,7 @@ class ExternalMatcher:
             elif key_set & rel_keys:
                 score += RELATED_WEIGHT
             if score > 0:
+                score += _context_score(words, keys, text)
                 scored.append((score, _date_num(rec.published), rec))
         scored.sort(key=lambda s: (-s[0], -s[1]))
         return [s[2] for s in scored[:MAX_ITEMS]], len(scored)
