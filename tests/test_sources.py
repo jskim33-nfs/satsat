@@ -211,8 +211,87 @@ def test_recall_sync_error_codes(monkeypatch) -> None:
 
 def test_fire_pack_declares_recall_source() -> None:
     pack = load_pack(ROOT / "domains", "fire-investigation")
-    assert pack.sources == ("recall_kr",)
+    assert pack.sources == ("recall_kr", "recall_car")
     assert load_pack(ROOT / "domains", "_template").sources == ()
+
+
+# ───────── 자동차 리콜 커넥터 (화재 팩, 연간 CSV) ─────────
+
+
+def _car_module():
+    spec = importlib.util.spec_from_file_location(
+        "recall_car_t", FIRE / "sources" / "recall_car.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+CAR_CSV = (
+    "제작자,차명,생산기간(부터),생산기간(까지),리콜개시일,리콜사유\n"
+    "가온모터스(주),누리카Ⅱ 일렉트릭(NK EV),2023-01-01,2023-06-30,2025-03-02,"
+    "배선 손상으로 화재 우려\n"
+    "가온모터스(주),누리밴(NV),2023-02-01,2023-05-30,2025-03-02,배선 손상으로 화재 우려\n"
+    '라온자동차,RX 7000,2024-01-01,2024-02-01,2025-07-01,"제동등, 점등 불량"\n'
+)
+
+
+def test_car_recall_groups_same_recall_and_name_keys() -> None:
+    mod = _car_module()
+    recs = mod.to_records(CAR_CSV)
+    assert len(recs) == 2
+    nk = next(r for r in recs if "누리밴" in r.title)
+    assert nk.published == "2025-03-02" and nk.source == "recall_car"
+    keys = dict(nk.keys)
+    assert {"누리카Ⅱ 일렉트릭(NK EV)", "누리카Ⅱ 일렉트릭", "NK EV", "누리카", "누리밴"} <= set(keys)
+    assert dict(nk.fields)["리콜 사유"] == "배선 손상으로 화재 우려"
+    # ID는 내용으로 정해져 다음 해 받아도 같은 리콜은 덮어씀
+    assert [r.record_id for r in mod.to_records(CAR_CSV)] == [r.record_id for r in recs]
+    m = ExternalMatcher(recs)
+    assert [r.title for r in m.match("누리카 화재")[0]] == [nk.title]
+    assert m.match("RX 7000 제동")[1] == 1
+    assert m.match("전기차 화재")[1] == 0
+    with pytest.raises(SourceError, match="열"):
+        mod.to_records("회사,이름\n가,나\n")
+
+
+def test_car_recall_download_sends_only_dataset_id(monkeypatch) -> None:
+    mod = _car_module()
+    monkeypatch.setattr(mod, "PAUSE", 0)
+    sent = []
+
+    def fake_urlopen(req, timeout=0):
+        sent.append(req)
+        u = req.full_url
+        if u.endswith("fileData.do"):
+            body = '<input type="hidden" id="publicDataDetailPk" value="uddi:zz-합성" />'
+        elif "selectFileDataDownload" in u:
+            body = json.dumps({"status": True, "atchFileId": "FILE_Z1", "fileDetailSn": "1"})
+        elif "check-limit" in u:
+            body = json.dumps({"needCaptcha": False})
+        else:
+            return _Resp(CAR_CSV.encode("cp949"))
+        return _Resp(body.encode())
+
+    monkeypatch.setattr(mod.urllib.request, "urlopen", fake_urlopen)
+    got = list(mod.SOURCE.sync(None, None))
+    assert len(got) == 2
+    assert all(r.full_url.startswith("https://www.data.go.kr/") for r in sent)
+    form = urllib.parse.parse_qs(sent[1].data.decode())
+    assert form["publicDataPk"] == ["3048950"] and form["publicDataDetailPk"] == ["uddi:zz-합성"]
+    assert "atchFileId=FILE_Z1" in sent[-1].full_url
+    # 캡차를 요구하면 멈춤
+    monkeypatch.setattr(
+        mod.urllib.request,
+        "urlopen",
+        lambda req, timeout=0: (
+            fake_urlopen(req)
+            if "check-limit" not in req.full_url
+            else _Resp(b'{"needCaptcha": true}')
+        ),
+    )
+    with pytest.raises(SourceError, match="캡차"):
+        list(mod.SOURCE.sync(None, None))
 
 
 # ───────── 저장·동기화 기록 ─────────

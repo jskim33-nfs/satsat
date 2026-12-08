@@ -214,7 +214,7 @@ function renderExternal(panels) {
       const det = el("details");
       const sum = el("summary");
       const fields = new Map(it.fields);
-      const sub = [fields.get("브랜드"), fields.get("모델")].filter(Boolean).join(" · ");
+      const sub = [fields.get("브랜드"), fields.get("모델")].filter(Boolean).join(" · ") || (it.fields[0] || [])[1] || "";
       sum.append(el("span", "ext-title", it.title));
       if (sub) sum.append(el("span", "ext-sub", sub));
       if (it.published) sum.append(el("span", "ext-date", `공표 ${it.published}`));

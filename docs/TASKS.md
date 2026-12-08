@@ -128,6 +128,7 @@ eport.html` (발표 후 `q1_render_test.py clean`으로 삭제)
 - [x] 외부 소스 인터페이스 + `fire-investigation` 팩의 리콜 API 동기화·로컬 매칭 (2026-12-08, D-47)
   - 엔진 `sources/`(인터페이스·암호화 저장·맞춤), 팩 `sources/recall_kr.py`, `cli sources`, 갱신 단계 '외부 자료', 검색 화면 리콜 패널, 관리 화면 동기화 상태
   - 실제 동기화 4,330건. 테스트 `tests/test_sources.py`, PRD 완료 기준 9 `tests/test_web.py::test_recall_panel_for_product_query`
+- [x] 자동차 리콜 연계 [P1] (2026-12-08, D-48): 교통안전공단 연간 리콜현황 CSV를 포털에서 받아 쌓음(2025년 272건), 패널 '자동차 리콜'
 - [x] web: 최소 검색 화면 + 원본 페이지 보기 (로그인 포함) (2026-11-25, D-19)
   - 기본 거부 미들웨어(로그인 화면·로그인 API·정적 파일만 공개), 세션 쿠키 HttpOnly·Secure·SameSite=Strict, 상태 변경 요청 X-Satsat 헤더(CSRF)
   - 계정 `cli user add|passwd|disable|enable|list` (argon2id, 12자 이상), 유휴 30분·최대 8시간, 계정·IP 5회 실패 시 15분 잠금
