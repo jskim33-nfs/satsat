@@ -1,7 +1,8 @@
-"""자동차 리콜 — 한국교통안전공단_자동차결함 리콜현황 (공공데이터포털 파일데이터 3048950, D-48).
+"""자동차 리콜 — 한국교통안전공단_차종별 리콜대수 (공공데이터포털 파일데이터 15125831, D-48).
 
-- 연 1회 갱신되는 CSV(제작자·차명·생산기간·리콜개시일·리콜사유). 이용허락 제한 없음, 키 없음.
-- 파일에는 **최근 한 해** 리콜만 있다 → 받을 때마다 덮어쓰지 않고 쌓는다(같은 리콜은 같은 ID).
+- 연 1회 갱신되는 CSV(제작자·차명·생산기간·리콜개시일·리콜대수·리콜사유), 2012년부터 누적.
+  이용허락 제한 없음, 키 없음. ('자동차결함 리콜현황' 3048950은 최근 한 해만 있어 쓰지 않음)
+- 받을 때마다 덮어쓰지 않고 쌓는다(같은 리콜은 같은 ID).
 - 내려받기는 포털의 '다운로드' 버튼과 같은 요청이다: 상세 화면 → 파일 정보 → 내려받기.
   보내는 것은 데이터셋 번호뿐이다. 사용자 질의어·자료 내용은 보내지 않는다 (SECURITY 4절).
 - 같은 리콜(제작자·개시일·사유가 같음)에 걸린 여러 차명은 레코드 하나로 묶는다.
@@ -23,7 +24,7 @@ from datetime import datetime
 from satsat.sources import ExternalRecord, SourceError
 
 PORTAL = "https://www.data.go.kr"
-DATASET = "3048950"
+DATASET = "15125831"
 PAGE = f"{PORTAL}/data/{DATASET}/fileData.do"
 PAUSE = 0.5
 TIMEOUT = 60
@@ -86,7 +87,8 @@ def download_csv() -> str:
 def _names(name: str) -> list[str]:
     """차명 표기: 그대로 + 괄호 뺀 것 + 괄호 안(차종 코드, 영문 4자 미만은 맞춤에서 버려짐)."""
     base = _PAREN.sub(" ", name).strip()
-    inner = [p.strip() for p in _PAREN.findall(name)]
+    # 괄호 안은 영문·숫자 코드만 (예: SP2, HR EV). '(전기차)'·'(디젤)' 같은 일반어는 버림
+    inner = [p.strip() for p in _PAREN.findall(name) if re.search(r"[A-Za-z0-9]", p)]
     head = _HEAD.match(base)  # '포터II 일렉트릭' → '포터', '봉고Ⅲ 전기차' → '봉고'
     return [n for n in dict.fromkeys([name, base, *inner, head[0] if head else ""]) if n]
 
@@ -113,6 +115,7 @@ def to_records(text: str) -> list[ExternalRecord]:
         if len(names) > MAX_TITLE_NAMES:
             title += f" 외 {len(names) - MAX_TITLE_NAMES}종"
         rid = hashlib.sha256(f"{maker}\n{start}\n{reason}".encode()).hexdigest()[:24]
+        counts = [int(c) for r in rs if (c := r.get("리콜대수", "").replace(",", "")).isdigit()]
         fields = [
             ("제작자", maker),
             ("차명", ", ".join(names)),
@@ -120,6 +123,7 @@ def to_records(text: str) -> list[ExternalRecord]:
                 "생산기간",
                 " / ".join(p for p in periods if p) if len(periods) <= 3 else "차명별 상이",
             ),
+            ("리콜 대수", f"{sum(counts):,}대" if counts else ""),
             ("리콜 사유", reason),
         ]
         out.append(
@@ -140,7 +144,7 @@ class RecallCar:
     label = "자동차 리콜"
     agency = "한국교통안전공단 (공공데이터포털 연간 공개 파일)"
     notice = (
-        "해마다 공개되는 리콜현황 파일이라 최근 리콜은 늦게 들어오고, 2025년 이전 리콜은 없습니다. "
+        "해마다 공개되는 파일(2012년부터)이라 올해 리콜은 다음 공개 때 들어옵니다. "
         "차량별 대상 여부는 자동차리콜센터(car.go.kr)에서 확인하세요."
     )
     secret_name = ""

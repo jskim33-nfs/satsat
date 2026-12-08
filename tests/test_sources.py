@@ -95,6 +95,13 @@ def test_match_short_or_partial_ascii_keys_ignored() -> None:
     assert m.match("KP-12005 포트")[1] == 0  # 더 긴 모델 번호의 조각은 아님
 
 
+def test_match_short_mixed_ascii_model_whole_word_only() -> None:
+    m = ExternalMatcher([rec("1", "승용차", [("Z7", 4.0)])])
+    assert m.match("Z7 화재")[1] == 1  # 영문+숫자 2자는 씀
+    assert m.match("MZ7 화재")[1] == 0  # 다른 모델명 속 조각은 아님
+    assert m.match("Z70 화재")[1] == 0
+
+
 # ───────── 리콜 커넥터 (화재 팩) ─────────
 
 
@@ -255,6 +262,17 @@ def test_car_recall_groups_same_recall_and_name_keys() -> None:
         mod.to_records("회사,이름\n가,나\n")
 
 
+def test_car_recall_paren_generic_word_not_key() -> None:
+    mod = _car_module()
+    (r,) = mod.to_records(
+        "제작자,차명,생산기간(부터),생산기간(까지),리콜개시일,리콜대수,리콜사유\n"
+        "라온자동차,누리 Z.E(전기차),2018-01-01,2018-03-01,2019-03-11,1200,충전구 결함\n"
+    )
+    assert "전기차" not in dict(r.keys) and "누리 Z.E" in dict(r.keys)
+    assert dict(r.fields)["리콜 대수"] == "1,200대"
+    assert ExternalMatcher([r]).match("전기차 화재")[1] == 0
+
+
 def test_car_recall_download_sends_only_dataset_id(monkeypatch) -> None:
     mod = _car_module()
     monkeypatch.setattr(mod, "PAUSE", 0)
@@ -278,7 +296,7 @@ def test_car_recall_download_sends_only_dataset_id(monkeypatch) -> None:
     assert len(got) == 2
     assert all(r.full_url.startswith("https://www.data.go.kr/") for r in sent)
     form = urllib.parse.parse_qs(sent[1].data.decode())
-    assert form["publicDataPk"] == ["3048950"] and form["publicDataDetailPk"] == ["uddi:zz-합성"]
+    assert form["publicDataPk"] == ["15125831"] and form["publicDataDetailPk"] == ["uddi:zz-합성"]
     assert "atchFileId=FILE_Z1" in sent[-1].full_url
     # 캡차를 요구하면 멈춤
     monkeypatch.setattr(
