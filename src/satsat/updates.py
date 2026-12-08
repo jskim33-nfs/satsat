@@ -1,6 +1,7 @@
 """자료 갱신 실행 기록 (매일 밤 자동 + 관리 화면 버튼, D-29).
 
-갱신 = 변환·추출(index) → OCR → 그림 설명 → 임베딩. 각 단계는 바뀐 것만 처리하고 이어서 할 수 있다.
+갱신 = 변환·추출(index) → OCR → 그림 설명 → 임베딩 (→ 팩의 외부 자료 동기화).
+각 단계는 바뀐 것만 처리하고 이어서 할 수 있다.
 - 한 번에 하나만: 실행 중인 기록의 프로세스가 살아 있으면 새로 시작하지 않는다.
   죽은 프로세스의 '실행 중' 기록은 '중단'으로 정리한다 (CLAUDE.md: 소유 프로세스 확인 후 정리).
 - 기록은 암호화 DB에만. 단계 이름·시각·숫자·오류 종류만 남긴다 (원문·파일 이름 없음).
@@ -19,8 +20,14 @@ import sqlcipher3
 
 from satsat.store.workdir import pid_alive
 
-STAGES = ("index", "ocr", "figures", "embed")
-STAGE_LABELS = {"index": "변환·추출", "ocr": "OCR", "figures": "그림 설명", "embed": "임베딩"}
+STAGES = ("index", "ocr", "figures", "embed", "sources")
+STAGE_LABELS = {
+    "index": "변환·추출",
+    "ocr": "OCR",
+    "figures": "그림 설명",
+    "embed": "임베딩",
+    "sources": "외부 자료",
+}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS update_runs (

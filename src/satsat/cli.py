@@ -460,6 +460,39 @@ def cmd_token(st: Storage, args: argparse.Namespace) -> None:
         conn.close()
 
 
+def cmd_sources(st: Storage, settings: Settings, full: bool = False) -> None:
+    """팩의 외부 자료(리콜 등)를 받아 암호화 DB에 넣는다 (D-06). 질의어는 보내지 않는다.
+    출력은 건수·사유뿐. 하나라도 실패하면 예외(갱신 기록에 '실패'로 남음)."""
+    from satsat.domain import load_pack
+    from satsat.sources import SourceError, load_sources
+    from satsat.sources import store as ext_store
+
+    pack = load_pack(settings.domains_dir, settings.domain_pack)
+    if not pack.sources:
+        print("이 팩에는 연결된 외부 자료가 없습니다.", flush=True)
+        return
+    conn = st.connect()
+    failed = []
+    try:
+        for info in load_sources(pack.root, pack.sources):
+            if info.source is None:
+                failed.append(info.name)
+                print(f"{info.name}: 커넥터를 불러오지 못했습니다 ({info.error})", flush=True)
+                continue
+            try:
+                n = ext_store.sync_source(conn, info.source, full=full)
+            except SourceError as e:
+                failed.append(info.name)
+                print(f"{info.label or info.name}: 동기화 실패 — {e}", flush=True)
+                continue
+            total = ext_store.status(conn, info.name)["records"]
+            print(f"{info.label or info.name}: 받은 {n}건 · 저장 {total}건", flush=True)
+    finally:
+        conn.close()
+    if failed:
+        raise RuntimeError(f"외부 자료 동기화 실패 {len(failed)}건")
+
+
 def cmd_update(st: Storage, settings: Settings, args: argparse.Namespace) -> None:
     """자료 갱신 한 번 (D-29): 변환·추출 → OCR → 그림 설명 → 임베딩. 바뀐 것만 처리한다.
 
@@ -490,6 +523,10 @@ def cmd_update(st: Storage, settings: Settings, args: argparse.Namespace) -> Non
         steps.append(("embed", lambda: cmd_embed(st, key)))
     else:
         print("임베딩 키(SATSAT_EMBEDDER 또는 --embedder)가 없어 의미 검색 색인은 건너뜁니다.")
+    from satsat.domain import load_pack
+
+    if load_pack(settings.domains_dir, settings.domain_pack).sources:
+        steps.append(("sources", lambda: cmd_sources(st, settings)))  # 리콜 등 (D-06)
     start = time.perf_counter()
     ok = updates.run_steps(conn, run_id, steps)
     print(
@@ -634,13 +671,18 @@ def main(argv: list[str] | None = None) -> None:
     vp = sub.add_parser("variants", help="표기 변형 사전 후보 (리프레쉬/리프레시 등)")
     vp.add_argument("--min-count", type=int, default=2, help="두 표기 모두 이 횟수 이상 나온 짝만")
     vp.add_argument("--limit", type=int, default=100)
-    up = sub.add_parser("update", help="자료 갱신 한 번: 변환·추출 → OCR → 그림 설명 → 임베딩")
+    up = sub.add_parser(
+        "update", help="자료 갱신 한 번: 변환·추출 → OCR → 그림 설명 → 임베딩 → 외부 자료"
+    )
     up.add_argument("--trigger", default="manual", choices=("manual", "schedule", "button"))
     up.add_argument("--embedder", help="의미 검색 임베딩 키 (기본: SATSAT_EMBEDDER)")
     up.add_argument("--pack", help="도메인 팩 (기본: SATSAT_DOMAIN_PACK)")
     up.add_argument("--ocr-model", default=DEFAULT_OCR_MODEL)
     up.add_argument("--figure-model", default="gemma4:31b")
     up.add_argument("--no-figures", action="store_true", help="그림 설명 단계 건너뜀")
+    xs = sub.add_parser("sources", help="외부 자료(리콜 등) 동기화 — 팩 pack.yaml sources")
+    xs.add_argument("--pack", help="도메인 팩 (기본: SATSAT_DOMAIN_PACK)")
+    xs.add_argument("--full", action="store_true", help="처음부터 다시 받기")
     rc = sub.add_parser("reconvert", help="문서를 변환부터 다시 하게 표시 (쪽 수 불일치 등)")
     rc.add_argument("--mismatch", action="store_true", help="원본과 쪽 수가 다른 문서 전부")
     rc.add_argument("--sha", action="append", help="문서 ID (sha256)")
@@ -676,6 +718,11 @@ def main(argv: list[str] | None = None) -> None:
         cmd_variants(st, settings, args)
     elif args.cmd == "update":
         cmd_update(st, settings, args)
+    elif args.cmd == "sources":
+        try:
+            cmd_sources(st, settings, args.full)
+        except RuntimeError as e:
+            sys.exit(str(e))
     elif args.cmd == "reconvert":
         cmd_reconvert(st, settings, args)
     elif args.cmd == "security-scan":

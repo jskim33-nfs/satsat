@@ -2,8 +2,8 @@ name: fire-investigation
 version: 0.1.0
 title: 화재·폭발·재난 조사
 description: 화재·폭발·재난 조사 및 감정 업무 자료 (SOP·감정서·교육자료·표준·법령)
-# 외부 소스 커넥터 (sources/<이름>.py) — 리콜 커넥터 작성 후 추가
-sources: []
+# 외부 소스 커넥터 (sources/<이름>.py) — 리콜(제품안전정보센터)
+sources: [recall_kr]
 eval: eval/questions.jsonl
 # 파일 이름 속 문서 번호 (예: NFS-QI-FA-225, NFS_FA_125). 번호가 다르면 내용이 비슷해도 다른 문서로 본다
 doc_code: 'NFS[-_ ]*(?:QI[-_ ]*)?([A-Z]{2})[-_ ]*(\d{3})'

@@ -5,7 +5,9 @@ const STAGES = [
   ["ocr", "OCR"],
   ["figures", "그림 설명"],
   ["embed", "임베딩"],
+  ["sources", "외부 자료"],
 ];
+let hasSources = false; // 팩에 외부 자료 연계가 없으면 그 단계는 안 보인다
 const TRIGGERS = { schedule: "매일 자동", button: "지금 갱신", manual: "명령어" };
 const STATUS = { running: "진행 중", done: "완료", failed: "일부 실패", stopped: "중단" };
 const btn = document.getElementById("run-update");
@@ -41,6 +43,7 @@ function renderStages(run) {
   const byStage = new Map(run.steps.map((s) => [s.stage, s]));
   for (const [key, label] of STAGES) {
     const step = byStage.get(key);
+    if (key === "sources" && !hasSources && !step) continue;
     let state = "wait";
     let note = "대기";
     if (step) {
@@ -286,13 +289,25 @@ async function loadSources() {
   } catch (e) {
     return;
   }
+  hasSources = d.sources.length > 0;
   if (!d.sources.length) {
     box.append(el("p", "muted", "아직 연결된 외부 자료가 없습니다. 도메인 팩(pack.yaml)의 sources에 연계를 추가하면 여기서 동기화 상태를 봅니다."));
     return;
   }
   const ul = el("ul", "plain");
-  for (const s of d.sources) ul.append(el("li", "", `${s.name} — ${s.status === "not_synced" ? "동기화 전" : s.status}`));
+  for (const s of d.sources) {
+    const name = s.label ? `${s.label} (${s.agency})` : s.name;
+    let state;
+    if (s.load_error) state = `커넥터 오류: ${s.load_error}`;
+    else if (!s.last_ok) state = s.error ? `동기화 실패: ${s.error}` : "아직 동기화 전 — 다음 갱신 때 받습니다";
+    else {
+      state = `저장 ${s.records.toLocaleString()}건 · 최근 공표 ${s.latest_published || "-"} · 마지막 동기화 ${when(s.last_ok)}`;
+      if (s.error) state += ` · 최근 시도 실패: ${s.error}`;
+    }
+    ul.append(el("li", "", `${name} — ${state}`));
+  }
   box.append(ul);
+  box.append(el("p", "muted", "매일 밤 자료 갱신 때 함께 받습니다 ('지금 갱신'도 같음). 검색할 때는 이 PC에 받아 둔 것만 보고, 질문은 밖으로 보내지 않습니다."));
 }
 
 // ───────── AI 모델 대기 시간 ─────────
@@ -342,9 +357,8 @@ btn.addEventListener("click", async () => {
 });
 
 initHeader().then(() => {
-  refresh();
+  loadSources().finally(refresh); // 외부 자료 단계 표시 여부를 먼저 알고 그린다
   loadProblems();
   loadGroups();
-  loadSources();
   loadStandby();
 });

@@ -51,6 +51,9 @@ from satsat.search.photo import PhotoError, normalize_photo, photo_query
 from satsat.search.provider import LocalSearchProvider, SearchRequest
 from satsat.security import auth
 from satsat.security.watermark import stamp
+from satsat.sources import SourceInfo
+from satsat.sources import store as ext_store
+from satsat.sources.match import ExternalMatcher
 from satsat.store.blobs import is_valid_blob_id
 from satsat.store.storage import Storage
 from satsat.web import standby
@@ -113,6 +116,9 @@ class AppContext:
     limiter: auth.RateLimiter = field(default_factory=lambda: auth.RateLimiter(RATE_LIMITS))
     doc_code: str | None = None  # 팩의 문서 번호 규칙 (묶음 다시 계산할 때)
     sources: tuple[str, ...] = ()  # 팩의 외부 자료 연계 (관리 화면 표시)
+    source_infos: list[SourceInfo] = field(default_factory=list)  # 커넥터 설명 (패널 이름·기관)
+    external: dict[str, ExternalMatcher] = field(default_factory=dict)  # 이름 → 로컬 레코드 맞춤
+    glossary: Any = None  # 팩 용어 사전 (외부 자료 맞춤에 질의의 사전 표기를 씀)
     loaded_run: int = 0  # 지금 올린 색인이 반영한 마지막 갱신 id (updates.last_finished_id)
     # 관리 화면 '지금 갱신': 별도 프로세스로 `cli update --trigger button` (테스트에서는 바꿔 끼움)
     update_launcher: Callable[[AppContext], None] | None = None
@@ -214,6 +220,48 @@ def _matched_lines(text: str, weights: dict[str, float], top: int = MATCH_LINES)
             scored.append((sum(weights[t] for t in found), i, line[:MATCH_LINE_CHARS], found))
     best = sorted(scored, key=lambda x: (-x[0], x[1]))[:top]
     return [{"text": ln, "terms": found} for _, _, ln, found in sorted(best, key=lambda x: x[1])]
+
+
+def load_external(conn: sqlcipher3.Connection, infos: list[SourceInfo]) -> dict:
+    """외부 자료 레코드(암호화 DB)를 메모리에 올린다. 검색할 때 밖으로 나가지 않는다 (D-06)."""
+    return {i.name: ExternalMatcher(ext_store.load_records(conn, i.name)) for i in infos}
+
+
+def _external_panels(ctx: AppContext, q: str, expanded: Any) -> list[dict]:
+    """질의에 맞는 외부 자료 (예: 리콜) — 내부 문서 결과와 섞지 않고 별도 패널로."""
+    if not ctx.external:
+        return []
+    terms: list[str] = []
+    related: list[str] = []
+    for m in expanded.matches:
+        t = ctx.glossary.find(m.canonical) if ctx.glossary is not None else None
+        if t is not None:
+            terms += t.surfaces()
+            related += t.related
+    panels = []
+    for info in ctx.source_infos:
+        matcher = ctx.external.get(info.name)
+        if matcher is None or not len(matcher):
+            continue
+        items, total = matcher.match(q, terms, related)
+        if not items:
+            continue
+        with ctx.lock:
+            st = ext_store.status(ctx.conn, info.name)
+        panels.append({
+            "name": info.name,
+            "label": info.label,
+            "agency": info.agency,
+            "notice": info.notice,
+            "synced_at": st["last_ok"],
+            "total": total,
+            "items": [
+                {"title": r.title, "published": r.published, "url": r.url,
+                 "fields": [list(f) for f in r.fields]}
+                for r in items
+            ],
+        })  # fmt: skip
+    return panels
 
 
 def _is_public(path: str) -> bool:
@@ -397,6 +445,7 @@ def create_app(ctx: AppContext) -> FastAPI:
                 for h in hits
             ],
             "groups": _group_members(ctx, {h.doc_id for h in hits}),
+            "external": _external_panels(ctx, q, expanded),  # 리콜 등 별도 패널 (로컬 DB만)
             "cached": False,
         }
         with ctx.lock:
@@ -891,9 +940,20 @@ def create_app(ctx: AppContext) -> FastAPI:
 
     @app.get("/api/admin/sources")
     def admin_sources(request: Request) -> dict:
-        """외부 자료 연계(팩 pack.yaml sources) 상태. 동기화 기능이 붙으면 마지막 동기화 시각 등."""
+        """외부 자료 연계(팩 pack.yaml sources) 상태: 저장 건수, 마지막 동기화, 오류."""
         admin_only(request)
-        return {"sources": [{"name": n, "status": "not_synced"} for n in ctx.sources]}
+        infos = {i.name: i for i in ctx.source_infos}
+        out = []
+        for n in ctx.sources:
+            info = infos.get(n, SourceInfo(n))
+            with ctx.lock:
+                st = ext_store.status(ctx.conn, n)
+            out.append({
+                "name": n, "label": info.label, "agency": info.agency,
+                "load_error": info.error,
+                "status": "synced" if st["last_ok"] else "not_synced",
+            } | st)  # fmt: skip
+        return {"sources": out}
 
     return app
 
@@ -951,9 +1011,11 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
     from satsat.index.vectors import load_vectors
     from satsat.models import make_embedder
     from satsat.search.variants import corpus_words
+    from satsat.sources import load_sources
 
     conn = storage.connect()
     pack = load_pack(settings.domains_dir, settings.domain_pack)
+    source_infos = load_sources(pack.root, pack.sources)
     tokenizer = KoreanTokenizer()
     embedder = make_embedder(settings.embedder) if settings.embedder else None
     if embedder is not None and hasattr(embedder, "query_on_cpu"):
@@ -976,7 +1038,8 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
             vectors = load_vectors(storage, loader_conn, settings.embedder, embedder)
         groups = load_groups(loader_conn)
         vocab = corpus_words(loader_conn)  # 표기 변형용 자료 낱말 (첫 검색이 기다리지 않게)
-        return lexical, vectors, groups, vocab
+        external = load_external(loader_conn, source_infos)
+        return lexical, vectors, groups, vocab, external
 
     def build_provider(
         target_conn: sqlcipher3.Connection, lexical: Any, vectors: Any, vocab: Any
@@ -989,18 +1052,19 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         return p
 
     latest = updates.last_finished_id(conn)
-    lexical, vectors, groups, vocab = load(conn)
+    lexical, vectors, groups, vocab, external = load(conn)
     provider = build_provider(conn, lexical, vectors, vocab)
 
     def index_loader(ctx: AppContext) -> None:
         loader_conn = storage.connect()
         try:
-            lexical, vectors, groups, vocab = load(loader_conn)
+            lexical, vectors, groups, vocab, external = load(loader_conn)
         finally:
             loader_conn.close()
         with ctx.lock:
             ctx.provider = build_provider(ctx.conn, lexical, vectors, vocab)
             ctx.group_of = groups
+            ctx.external = external
         print(f"색인을 다시 읽었습니다 (문서 {len(ctx.provider.titles)}건).", flush=True)
 
     chat = None
@@ -1032,6 +1096,9 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
         group_of=groups,
         doc_code=pack.doc_code,
         sources=pack.sources,
+        source_infos=source_infos,
+        external=external,
+        glossary=pack.glossary,
         loaded_run=latest,
         update_launcher=launch_update,
         index_loader=index_loader,

@@ -474,3 +474,41 @@ def test_admin_standby_setting(client, ctx) -> None:
     assert ctx.chat.keep_alive == "1h" and standby.get(ctx.conn) == "1h"
     client.post("/api/admin/standby", json={"value": "5m"}, headers=H)
     assert ctx.chat.keep_alive is None  # 기본이면 Ollama 기본에 맡김
+
+
+def test_recall_panel_for_product_query(client, ctx) -> None:
+    """PRD 완료 기준 9: 제품·브랜드가 든 질의 → 로컬 리콜 DB 레코드를 별도 패널에 (합성 레코드)."""
+    from satsat.sources import ExternalRecord, SourceInfo
+    from satsat.sources import store as ext_store
+    from satsat.web.app import load_external
+
+    class Demo:
+        name, label, agency = "demo_recall", "리콜 정보", "합성 기관"
+        notice, secret_name = "안내", ""
+
+        def sync(self, since, secret):
+            yield ExternalRecord(
+                "demo_recall", "r1", "김치냉장고", "2020-12-02",
+                (("브랜드", "딤채"), ("제품 결함", "합성 결함 설명")),
+                (("딤채", 3.0), ("김치냉장고", 2.0)), "https://example.invalid/r1",
+            )  # fmt: skip
+            yield ExternalRecord("demo_recall", "r2", "전기히터", "", (), (("전기히터", 2.0),))
+
+    ext_store.sync_source(ctx.conn, Demo(), now=1234.0)
+    infos = [SourceInfo("demo_recall", "리콜 정보", "합성 기관", "안내", Demo())]
+    ctx.sources, ctx.source_infos = ("demo_recall",), infos
+    ctx.external = load_external(ctx.conn, infos)
+    ctx.glossary = Glossary([Term("딤채", related=("김치냉장고",))])
+    _login(client)
+    d = client.get("/api/search", params={"q": "딤채 김치냉장고 화재"}).json()
+    [panel] = d["external"]
+    assert panel["label"] == "리콜 정보" and panel["total"] == 1 and panel["synced_at"] == 1234.0
+    assert panel["items"][0]["title"] == "김치냉장고"
+    assert ["제품 결함", "합성 결함 설명"] in panel["items"][0]["fields"]
+    assert client.get("/api/search", params={"q": "접근 제어"}).json()["external"] == []
+    # 관리 화면: 동기화 상태 (관리자만)
+    assert client.get("/api/admin/sources").status_code == 403
+    client.post("/api/logout", headers=H)
+    _login(client, "admin", ADMIN_PW)
+    [s] = client.get("/api/admin/sources").json()["sources"]
+    assert s["records"] == 2 and s["status"] == "synced" and s["latest_published"] == "2020-12-02"

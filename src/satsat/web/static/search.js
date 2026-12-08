@@ -40,6 +40,7 @@ function showLoading(on) {
 const answerCites = document.getElementById("answer-cites");
 const answerFigure = document.getElementById("answer-figure");
 const historyList = document.getElementById("history");
+const externalBox = document.getElementById("external");
 let answerEnabled = false;
 let answerSeq = 0; // 새 검색을 하면 늦게 온 이전 답변은 버린다
 
@@ -173,9 +174,61 @@ function renderDocs(docs) {
 // 처음이거나 한동안 안 쓰면 AI 모델을 메모리에 올리느라 느리다 (D-36) — 오래 걸릴 때만 안내
 const SLOW_HINT = "처음 검색하거나 한동안 쓰지 않은 뒤에는 AI 모델을 불러오느라 10~20초쯤 걸릴 수 있습니다.";
 
+// 외부 자료 패널 (예: 리콜) — 내부 문서 결과와 섞지 않는다. 서버가 로컬 DB에서만 맞춘 결과 (D-06)
+function fmtTime(sec) {
+  if (!sec) return "-";
+  const d = new Date(sec * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function renderExternal(panels) {
+  externalBox.replaceChildren();
+  externalBox.hidden = !panels || !panels.length;
+  if (externalBox.hidden) return;
+  for (const p of panels) {
+    const sec = el("section", "panel ext");
+    const head = el("header", "panel-head");
+    head.append(el("h2", "", p.label || p.name), el("span", "ext-n", `관련 ${p.total}건`));
+    const ul = el("ul", "ext-list");
+    for (const it of p.items) {
+      const li = el("li", "ext-item");
+      const det = el("details");
+      const sum = el("summary");
+      const fields = new Map(it.fields);
+      const sub = [fields.get("브랜드"), fields.get("모델")].filter(Boolean).join(" · ");
+      sum.append(el("span", "ext-title", it.title));
+      if (sub) sum.append(el("span", "ext-sub", sub));
+      if (it.published) sum.append(el("span", "ext-date", `공표 ${it.published}`));
+      const dl = el("dl", "ext-fields");
+      for (const [k, v] of it.fields) dl.append(el("dt", "", k), el("dd", "", v));
+      det.append(sum, dl);
+      if (it.url) {
+        const a = el("a", "ext-link", "원문 보기 (제공 기관 누리집)");
+        a.href = it.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        det.append(a);
+      }
+      li.append(det);
+      ul.append(li);
+    }
+    sec.append(head, ul);
+    const foot = el("div", "ext-foot");
+    if (p.total > p.items.length) {
+      foot.append(el("p", "", `그 밖에 ${p.total - p.items.length}건 더 있습니다. 브랜드·모델명을 넣으면 좁혀집니다.`));
+    }
+    foot.append(el("p", "", `출처: ${p.agency} · 동기화 ${fmtTime(p.synced_at)}`));
+    if (p.notice) foot.append(el("p", "", p.notice));
+    sec.append(foot);
+    externalBox.append(sec);
+  }
+}
+
 async function runSearch(q) {
   summary.textContent = "찾는 중…";
   list.replaceChildren();
+  renderExternal([]);
   const slow = setTimeout(() => { summary.textContent = `찾는 중… ${SLOW_HINT}`; }, 3000);
   let data;
   try {
@@ -193,6 +246,7 @@ async function runSearch(q) {
   if ((data.variant_terms || []).length) parts.push(`다른 표기도 찾음: ${data.variant_terms.join(", ")}`);
   summary.textContent = parts.join(" · ");
   renderDocs(docs);
+  renderExternal(data.external);
 }
 
 function citeLink(e) {
