@@ -148,6 +148,19 @@ def test_recall_record_mapping() -> None:
     assert mod.to_record({"recallUid": "1"}) is None
 
 
+def test_recall_html_values_become_plain_text_with_url() -> None:
+    mod = _recall_module()
+    action = (
+        '누리집(<a target="_blank" href="http://svc.example/free?a=1&amp;b=2">'
+        '<font color="blue">svc.example</font></a>)<br/> 또는 상담실&nbsp;(0000-0000)로 접수'
+        '<a href="javascript:alert(1)">눌러</a>'
+    )
+    r = mod.to_record(dict(SAMPLE, publishActionDscr=action))
+    got = dict(r.fields)["소비자 행동요령"]
+    assert got == "누리집(http://svc.example/free?a=1&b=2)\n또는 상담실 (0000-0000)로 접수눌러"
+    assert "<" not in got and "javascript" not in got
+
+
 class _Resp(io.BytesIO):
     def __enter__(self):
         return self

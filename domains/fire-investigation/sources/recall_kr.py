@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import time
@@ -41,8 +42,28 @@ _EMPTY = {"", "-", "없음", "해당없음", "미상", "전체", "전모델", "�
 _SPLIT = re.compile(r"[(),/·]+")
 
 
+_A_TAG = re.compile(r"<a\b[^>]*?href\s*=\s*[\"']?([^\"'\s>]+)[^>]*>(.*?)</a\s*>", re.I | re.S)
+_BR = re.compile(r"<br\s*/?>|</p\s*>", re.I)
+_TAG = re.compile(r"<[^>]+>")
+
+
+def _anchor(m: re.Match[str]) -> str:
+    """링크는 주소를 글자로 남긴다 (화면이 http(s) 주소를 링크로 만듦)."""
+    href = html.unescape(m.group(1)).strip()
+    return href if href.lower().startswith(("http://", "https://")) else m.group(2)
+
+
 def _s(v: object) -> str:
-    return "" if v is None else str(v).strip()
+    """값 → 평문. 일부 항목은 HTML 조각(<a>·<font>·<br>)으로 온다."""
+    if v is None:
+        return ""
+    t = str(v)
+    if "<" in t:
+        t = _BR.sub("\n", _A_TAG.sub(_anchor, t))
+        t = _TAG.sub("", t)
+    t = html.unescape(t)
+    lines = (re.sub(r"[ \t ]+", " ", ln).strip() for ln in t.splitlines())
+    return "\n".join(ln for ln in lines if ln)
 
 
 def _useful(v: str) -> bool:

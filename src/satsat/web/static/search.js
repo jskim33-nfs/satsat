@@ -182,6 +182,24 @@ function fmtTime(sec) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+// 값 속 http(s) 주소만 새 창 링크로 (HTML로 넣지 않고 글자·링크 노드로 만든다)
+const URL_RE = /https?:\/\/[^\s<>"'()]+[^\s<>"'().,;:]/g;
+function linkified(tag, text) {
+  const node = el(tag);
+  let last = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    node.append(text.slice(last, m.index));
+    const a = el("a", "", m[0]);
+    a.href = m[0];
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    node.append(a);
+    last = m.index + m[0].length;
+  }
+  node.append(text.slice(last));
+  return node;
+}
+
 function renderExternal(panels) {
   externalBox.replaceChildren();
   externalBox.hidden = !panels || !panels.length;
@@ -201,7 +219,7 @@ function renderExternal(panels) {
       if (sub) sum.append(el("span", "ext-sub", sub));
       if (it.published) sum.append(el("span", "ext-date", `공표 ${it.published}`));
       const dl = el("dl", "ext-fields");
-      for (const [k, v] of it.fields) dl.append(el("dt", "", k), el("dd", "", v));
+      for (const [k, v] of it.fields) dl.append(el("dt", "", k), linkified("dd", v));
       det.append(sum, dl);
       if (it.url) {
         const a = el("a", "ext-link", "원문 보기 (제공 기관 누리집)");
