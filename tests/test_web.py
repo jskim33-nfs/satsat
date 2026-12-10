@@ -476,6 +476,40 @@ def test_admin_standby_setting(client, ctx) -> None:
     assert ctx.chat.keep_alive is None  # 기본이면 Ollama 기본에 맡김
 
 
+def test_keep_warm_reloads_model_only_when_forever_and_unloaded() -> None:
+    """대기 시간 '계속'일 때 Ollama 재시작 등으로 모델이 내려가 있으면 다시 올린다."""
+    import time
+
+    from satsat.web import standby
+
+    class Chat:
+        keep_alive = "-1"
+        loaded = False
+        warmed = 0
+
+        def is_loaded(self):
+            return self.loaded
+
+        def warm(self):
+            self.warmed += 1
+            self.loaded = True
+
+    class Emb:
+        warmed = 0
+
+        def warm_query(self):
+            self.warmed += 1
+
+    chat, emb = Chat(), Emb()
+    stop = standby.keep_warm_forever(chat=chat, embedder=emb, interval=0.02)
+    time.sleep(0.2)
+    assert chat.warmed == 1 and emb.warmed == 1  # 올라간 뒤에는 다시 하지 않음
+    chat.loaded, chat.keep_alive = False, "1h"  # '계속'이 아니면 건드리지 않음
+    time.sleep(0.1)
+    stop.set()
+    assert chat.warmed == 1
+
+
 def test_recall_panel_for_product_query(client, ctx) -> None:
     """PRD 완료 기준 9: 제품·브랜드가 든 질의 → 로컬 리콜 DB 레코드를 별도 패널에 (합성 레코드)."""
     from satsat.sources import ExternalRecord, SourceInfo

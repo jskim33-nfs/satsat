@@ -1108,6 +1108,8 @@ def build_context(settings: Settings, storage: Storage) -> AppContext:
     standby.apply(keep, chat=chat, embedder=embedder, stt=stt)
     if keep != standby.DEFAULT:
         standby.warm_in_background(chat=chat, embedder=embedder)
+    # '계속'이면 Ollama가 재시작돼 모델이 내려가도 다시 올린다 (관리 화면에서 바꾸면 바로 반영)
+    standby.keep_warm_forever(chat=chat, embedder=embedder)
     return ctx
 
 

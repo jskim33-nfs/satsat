@@ -74,3 +74,29 @@ def warm_in_background(*, chat: Any = None, embedder: Any = None) -> None:
                 fn()
 
     threading.Thread(target=run, daemon=True).start()
+
+
+CHECK_SECONDS = 120
+
+
+def keep_warm_forever(
+    *, chat: Any = None, embedder: Any = None, interval: float = CHECK_SECONDS
+) -> threading.Event:
+    """대기 시간이 '계속'(-1)이면 주기적으로 답변 모델이 올라가 있는지 보고, 없으면 다시 올린다.
+
+    Ollama가 자동 업데이트·재시작되면 올려 둔 모델이 사라진다(2026-12-10) — 그 뒤 첫 질문이
+    10~20초 기다리지 않게. 돌려준 Event를 set하면 멈춘다(테스트용)."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        while not stop.wait(interval):
+            if getattr(chat, "keep_alive", None) != "-1" or not hasattr(chat, "is_loaded"):
+                continue
+            with contextlib.suppress(Exception):  # Ollama가 꺼져 있으면 다음 회차에
+                if not chat.is_loaded():
+                    for fn in (chat.warm, getattr(embedder, "warm_query", None)):
+                        if fn is not None:
+                            fn()
+
+    threading.Thread(target=loop, daemon=True, name="satsat-keep-warm").start()
+    return stop

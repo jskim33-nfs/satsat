@@ -76,6 +76,16 @@ class OllamaClient:
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             raise ModelError(f"Ollama에 연결할 수 없습니다 ({type(e).__name__}).") from None
 
+    def loaded_models(self) -> set[str]:
+        """지금 메모리에 올라가 있는 모델 이름 (/api/ps)."""
+        req = urllib.request.Request(self.base_url + "/api/ps")
+        try:
+            with self._opener.open(req, timeout=10) as resp:
+                ps = json.loads(resp.read())
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            raise ModelError(f"Ollama에 연결할 수 없습니다 ({type(e).__name__}).") from None
+        return {str(m.get("name") or m.get("model") or "") for m in ps.get("models", [])}
+
     def model_digest(self, model: str) -> str:
         """설치된 모델의 다이제스트 앞 12자 — 색인에 버전으로 기록."""
         req = urllib.request.Request(self.base_url + "/api/tags")
@@ -227,6 +237,10 @@ class OllamaChat:
 
     def _keep(self) -> dict[str, Any]:
         return {"keep_alive": _keep_alive_value(self.keep_alive)} if self.keep_alive else {}
+
+    def is_loaded(self) -> bool:
+        want = self.model if ":" in self.model else f"{self.model}:latest"
+        return want in self.client.loaded_models()
 
     def warm(self) -> None:
         """답변 모델을 미리 올려 둔다 — 답변 때와 같은 문맥 길이로 (다르면 다시 올린다)."""
